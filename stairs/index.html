@@ -384,6 +384,20 @@ function bakedMaterial(map, kind, normalMap, lamp) {
         }
         ` + body;
     }
+    if (kind.startsWith('satin')) {              // 木頭和窗框的緞面光澤：斜看會泛光；平台那支壁燈會在踏板上留一道亮光
+      body = `if (uPass < 0.5) {
+          vec3 V = normalize(cameraPosition - vW), n = normalize(cross(dFdx(vW), dFdy(vW)));
+          if (dot(n, V) < 0.0) n = -n;
+          float F = 0.03 + 0.14 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+          ${kind === 'satin' ? '' : 'gl_FragColor.rgb *= 1.3;'}      // 踏板比照片暗，提亮
+          vec3 r = reflect(-V, n);
+          vec3 env = mix(vec3(0.24, 0.22, 0.20), vec3(0.62, 0.60, 0.57), smoothstep(-0.3, 0.8, r.y));
+          ${kind === 'satinBar' ? `vec3 A = vec3(6.955, clamp(vW.y + r.y * length(vec2(6.955 - vW.x, 5.02 - vW.z)), 3.26, 4.10), 5.02) - vW;
+          env += vec3(5.5, 4.6, 3.5) * pow(max(dot(r, normalize(A)), 0.0), 60.0) / (1.0 + 0.25 * dot(A, A));` : ''}
+          gl_FragColor.rgb = min(gl_FragColor.rgb * (1.0 - F) + env * F, vec3(1.0));
+        }
+        ` + body;
+    }
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', head).replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + body);
   };
   m.customProgramCacheKey = () => [kind, !!normalMap, !!lamp].join();
@@ -437,7 +451,7 @@ const PASS_HEAD = 'varying vec3 vW; uniform float uPass; uniform vec3 uAxis; uni
 const PASS_TAIL = 'if (uPass > 0.5) { float d = dot(vW, uAxis) - uAt; if (d < 0.0005) discard; gl_FragColor.a = d; } else gl_FragColor.a = 1.0;\n#include <colorspace_fragment>';
 function glassMaterial(frosted) {
   const m = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, depthWrite: false,
+    side: THREE.DoubleSide, depthWrite: frosted,        // 花玻璃擋住後面；透明的不寫深度，陽台才畫得出來
     uniforms: { ...passUniforms, uMap: { value: outsideTex }, uFrost: { value: frosted ? 1 : 0 } },
     vertexShader: 'varying vec3 vW; varying vec3 vN; void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
     fragmentShader: PASS_HEAD + `varying vec3 vN; uniform sampler2D uMap; uniform float uFrost;
@@ -473,8 +487,9 @@ function glassMaterial(frosted) {
         ` + PASS_TAIL + ' }'
   });
   m.stencilWrite = true;
-  m.stencilRef = frosted ? 2 : 1;
-  m.stencilZPass = THREE.ReplaceStencilOp;
+  m.stencilRef = 0;                              // 一個畫面點只畫最前面那片玻璃，後面別扇窗不會透出來
+  m.stencilFunc = THREE.EqualStencilFunc;
+  m.stencilZPass = THREE.IncrementStencilOp;
   return m;
 }
 const clearGlass = glassMaterial(false), frostGlass = glassMaterial(true);
@@ -482,14 +497,14 @@ const clearGlass = glassMaterial(false), frostGlass = glassMaterial(true);
 // 🛑 只有大房間大窗是透明玻璃，其他全部是花玻璃（使用者 12-28）
 const F2 = 2.957;
 [
-  ['x', -0.104, 0.935, 3.345, 3.885, 5.465, 0, false],                   // 大房間大窗：一大兩小三片
-  ['y', 4.188, -1.725, -0.735, 3.905, 5.455, 0, true],                   // 大房間小窗
-  ['x', -2.045, 5.545, 7.025, 3.132, 5.442, 0, true],                    // 凹室高窗
-  ['x', -12.094, 1.42, 2.92, F2 + 0.95, F2 + 2.30, -1, true],            // 中房間
-  ['y', 0.11, -11.45, -10.55, F2 + 0.95, F2 + 2.30, -1, true],
-  ['x', -12.094, 4.733, 6.233, F2 + 0.95, F2 + 2.30, -1, true],          // 東後房
-  ['y', 0.13, -5.65, -4.67, 0.95, 2.30, -1, true],                       // 一樓
-  ['x', -1.97, 4.70, 6.68, 0.95, 2.30, 1, true]
+  ['x', -0.199, 0.935, 3.345, 3.885, 5.465, 0, false],                   // 大房間大窗：一大兩小三片
+  ['y', 4.218, -1.72, -0.74, 3.907, 5.447, 0, true],                     // 大房間小窗
+  ['x', -2.015, 5.55, 7.02, 3.137, 5.437, 0, true],                      // 凹室高窗
+  ['x', -12.140, 1.42, 2.92, F2 + 0.95, F2 + 2.30, 0, true],             // 中房間
+  ['y', 0.080, -11.45, -10.55, F2 + 0.95, F2 + 2.30, 0, true],
+  ['x', -12.140, 4.733, 6.233, F2 + 0.95, F2 + 2.30, 0, true],           // 東後房
+  ['y', 0.100, -5.65, -4.67, 0.95, 2.30, 0, true],                       // 一樓
+  ['x', -1.940, 4.70, 6.68, 0.95, 2.30, 0, true]
 ].forEach(([ax, c, a, b, z0, z1, out, frost]) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a - 0.001, z1 - z0 - 0.01), frost ? frostGlass : clearGlass);
   const p = c + out * 0.028;
@@ -627,9 +642,9 @@ new GLTFLoader().load('stairs.glb', gltf => {
     if (!o.isMesh) return;
     const map = o.material.emissiveMap;
     if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = aniso; }
-    const kind = /^floor[2345]$/.test(o.name) ? 'floor' : o.name === 'door' ? 'door' : '';
+    const kind = /^floor[2345]$/.test(o.name) ? 'floor' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : 'satin') : '';
     o.material = bakedMaterial(map, kind, o.name === 'floor2' ? floorNormal : null, !map);
-    if (kind) refl[kind].meshes.push(o);
+    if (refl[kind]) refl[kind].meshes.push(o);
   });
   scene.add(gltf.scene);
   rugMesh = gltf.scene.getObjectByName('rug');
