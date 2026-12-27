@@ -494,7 +494,7 @@ function glassMaterial(frosted) {
 }
 const clearGlass = glassMaterial(false), frostGlass = glassMaterial(true);
 // 軸向（x＝面朝南北、y＝面朝東西）、位置、左右、上下、玻璃往外偏的方向、是不是花玻璃。座標照模型
-// 🛑 只有大房間大窗是透明玻璃，其他全部是花玻璃（使用者 12-28）
+// 🛑 只有大房間大窗、一樓大門右手邊大窗是透明玻璃，其他全部是花玻璃（使用者 12-28）
 const F2 = 2.957;
 [
   ['x', -0.199, 0.935, 3.345, 3.885, 5.465, 0, false],                   // 大房間大窗：一大兩小三片
@@ -504,7 +504,7 @@ const F2 = 2.957;
   ['y', 0.080, -11.45, -10.55, F2 + 0.95, F2 + 2.30, 0, true],
   ['x', -12.140, 4.733, 6.233, F2 + 0.95, F2 + 2.30, 0, true],           // 東後房
   ['y', 0.100, -5.65, -4.67, 0.95, 2.30, 0, true],                       // 一樓
-  ['x', -1.940, 4.70, 6.68, 0.95, 2.30, 0, true]
+  ['x', -1.940, 4.70, 6.68, 0.95, 2.30, 0, false]                        // 一樓大門右手邊大窗
 ].forEach(([ax, c, a, b, z0, z1, out, frost]) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a - 0.001, z1 - z0 - 0.01), frost ? frostGlass : clearGlass);
   const p = c + out * 0.028;
@@ -513,19 +513,21 @@ const F2 = 2.957;
   m.renderOrder = 1;
   scene.add(m);
 });
+let outsideRail = null;                        // 欄杆：從一樓看不畫
 const outsideOnly = [];                        // 反射那一趟不畫（那張畫布沒有模板緩衝）
 fetch('terrace.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
   const nRail = new Int32Array(buf, 0, 1)[0], q = new Int16Array(buf, 4);
-  const part = (from, to, color, tile) => {
+  const part = (from, to, color, tile, box) => {
     const v = new Float32Array((to - from) * 3);
     for (let i = from; i < to; i++) v.set([q[i * 3] / 1000, q[i * 3 + 2] / 1000, -q[i * 3 + 1] / 1000], (i - from) * 3);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(v, 3));
     g.computeVertexNormals();
+    if (box) g.copy(new THREE.BufferGeometry().copy(new THREE.BoxGeometry(...box.size)).translate(...box.at));
     const m = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(color) }, uT: { value: tile ? 1 : 0 } },
       vertexShader: 'varying vec3 vN; varying vec3 vP; void main() { vN = normal; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec3 vN; varying vec3 vP; uniform vec3 uC; uniform float uT; void main() { vec3 n = normalize(vN); vec2 q = vP.xz / 0.3, f = abs(fract(q) - 0.5); float k = 1.0 - uT * (0.35 * step(0.485, max(f.x, f.y)) + 0.1 * fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5)); gl_FragColor = vec4(uC * k * (0.55 + 0.35 * abs(n.y) + 0.15 * abs(n.x)), 1.0);\n#include <colorspace_fragment>\n }'
+      fragmentShader: 'varying vec3 vN; varying vec3 vP; uniform vec3 uC; uniform float uT; void main() { vec3 n = normalize(vN); vec2 q = vP.xz / 0.3, f = abs(fract(q) - 0.5); if (uT > 0.5 && cameraPosition.y < vP.y) { gl_FragColor = vec4(vec3(0.42, 0.42, 0.41), 1.0);\n#include <colorspace_fragment>\n return; } float k = 1.0 - uT * (0.35 * step(0.485, max(f.x, f.y)) + 0.1 * fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5)); gl_FragColor = vec4(uC * k * (0.55 + 0.35 * abs(n.y) + 0.15 * abs(n.x)), 1.0);\n#include <colorspace_fragment>\n }'
     });
     m.stencilWrite = true;
     m.stencilRef = 1;
@@ -534,9 +536,11 @@ fetch('terrace.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b
     o.renderOrder = 2;
     scene.add(o);
     outsideOnly.push(o);
+    return o;
   };
-  part(0, nRail, 0x4a4d50, false);
+  outsideRail = part(0, nRail, 0x4a4d50, false);
   part(nRail, q.length / 3, 0xa9a8a4, true);
+  part(0, 3, 0xa9a8a4, true, { size: [2.9, 0.115, 1.85], at: [5.72, 2.8995, 0.945] });     // 凹室外面那段陽台底板
 }).catch(() => { /* 沒有欄杆也不影響 */ });
 
 // ---------- 大房間的百葉窗：葉片是活的 ----------
@@ -803,6 +807,7 @@ renderer.setAnimationLoop(() => {
   controls.update();
   camera.updateMatrixWorld();
   renderReflections();
+  if (outsideRail) outsideRail.visible = camera.position.y > 3;
   renderer.render(scene, camera);
 });
 </script>
