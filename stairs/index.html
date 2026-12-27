@@ -189,6 +189,7 @@
     <button data-v="wc" type="button" aria-pressed="false">廁所門口</button>
     <button data-v="big" type="button" aria-pressed="false">大房間</button>
     <button data-v="mid2" type="button" aria-pressed="false">中房間</button>
+    <button data-v="east" type="button" aria-pressed="false">東後房</button>
   </div>
   <div>
     <div class="lbl" id="rug-lbl">地墊花色（50 × 80）</div>
@@ -200,7 +201,7 @@
     </div>
   </div>
   <label class="row eye" for="eye">視線高度 <input id="eye" type="range" min="0.8" max="1.9" step="0.05" value="1.6"> <output id="eye-val" for="eye">1.60 m</output></label>
-  <p class="hint" id="hint">按 W 往前走，一樓到二樓都走得通，大房間、中房間、廚房可以進去。三樓和其他關著的門還沒接。</p>
+  <p class="hint" id="hint">按 W 往前走，一樓到二樓都走得通，大房間、中房間、東後房、廚房可以進去。三樓和其他關著的門還沒接。</p>
   <button id="kh-show" class="linkbtn" type="button">顯示操作說明</button>
   </div>
 </div>
@@ -273,12 +274,19 @@ step(2.92, 3.5, 5.87, 6.37, 2.957);           // 中房間門口
 step(0.45, 3.85, 6.37, 9.2, 2.957);           // 中房間
 step(0.95, 3.28, 9.2, 9.8, 2.957);
 step(0.45, 3.85, 9.8, 11.85, 2.957);
+step(4.38, 4.95, 5.87, 6.4, 2.957);            // 東後房門口
+step(4.38, 6.84, 6.4, 9.62, 2.957);           // 東後房
+step(4.38, 6.7, 9.62, 11.58, 2.957);
+step(4.38, 6.55, 11.58, 11.86, 2.957);
+solids.push({ box: [4.95, 5.2, 6.1, 7.18], y0: 2.957, y1: 3.007 });   // 打開的門片
+solids.push({ box: [5.1, 7.02, 6.1, 6.92], y0: 2.957, y1: 3.007 });   // 衣櫃
 
 const VIEWS = {   // 站的位置（腳底）、看的方向
   door: { at: [2.5, 0, 5.3], to: [2.55, 1.25, 0.3] },
   bar: { at: [2.7, 0, 5.8], to: [3.5, 1.15, 9.3] },
   big: { at: [6.3, 2.957, 3.1], to: [0.3, 3.75, 3.2] },
   mid2: { at: [3.1, 2.957, 6.9], to: [1.5, 3.95, 12] },
+  east: { at: [4.75, 2.957, 11.0], to: [5.75, 4.2, 6.5] },
   '1f': { at: [2.6, 0, 3.86], to: [7, 1.2, 4.35] },
   mid: { at: [4.95, 1.14, 5.62], to: [7, 2.8, 5.05] },
   '2f': { at: [4.72, 2.957, 4.68], to: [6.9, 2.7, 5.15] },
@@ -415,7 +423,7 @@ new GLTFLoader().load('stairs.glb', gltf => {
     if (!o.isMesh) return;
     const map = o.material.emissiveMap;
     if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = aniso; }
-    const kind = /^floor[234]$/.test(o.name) ? 'floor' : o.name === 'door' ? 'door' : '';
+    const kind = /^floor[2345]$/.test(o.name) ? 'floor' : o.name === 'door' ? 'door' : '';
     o.material = bakedMaterial(map, kind, o.name === 'floor2' ? floorNormal : null, !map);
     if (kind) refl[kind].meshes.push(o);
   });
