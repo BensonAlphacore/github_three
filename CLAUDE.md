@@ -106,7 +106,7 @@ house-2f/       一頁一個子資料夾：index.html＋它要用的檔案（glb
 ### 目前各頁與這份規範的差距
 
 - `kaohsiung-station`、`grand-hyatt-lobby`、`living-room`：都已照這份規範做完，包含 T／G 抬頭低頭和視線高度滑桿。
-- `stairs`：已照規範做完。差異：視線高度上限是 1.95 m（平台天花板只有 2.06 m）；可踩的面和擋人的範圍是另外寫的隱形平面，改了模型尺寸要一起改。模型來源是 `~/Documents/sketchup/house/render/stair_real/`（`scene.py` 建場景、`bake.py` 烘光並輸出 `stairs.glb`，約 5 分鐘）。
+- `stairs`：已照規範做完。差異：視線高度上限是 1.9 m（平台天花板只有 2.06 m）；可踩的面和擋人的範圍是另外寫的隱形平面，改了模型尺寸要一起改。模型來源是 `~/Documents/sketchup/house/render/stair_real/`（`scene.py` 建場景、`bake.py` 烘光並輸出 `stairs.glb` 和四張地墊貼圖 `rug_0~3.jpg`，約 6 分鐘；`export_skp.sh` 從 透天.skp 讀二樓格局）。
 - `house-2f`：還沒有對過這份規範，下次改到時補齊。
 - 已知沒做到的地方：客廳的家具、車站手扶梯的扶手還沒放進 `solids`，走路會穿過去。
 

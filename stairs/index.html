@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>body{margin:0;font-size:14px}[hidden]{display:none!important}</style>
-<title>一樓到二樓樓梯</title>
+<title>一樓到二樓中堂</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -61,7 +61,9 @@
   .dims div { display: grid; gap: 1px; }
   .dims dt { color: var(--muted); font-family: var(--font-body); font-size: 11px; }
   .dims dd { margin: 0; }
-  .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg { display: grid; grid-template-columns: repeat(4, auto); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg.two { grid-template-columns: 1fr 1fr; }
+  .lbl { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .seg button { border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; padding: 7px 0; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 500; }
   .row { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
@@ -173,7 +175,7 @@
   <div class="head">
     <div>
       <div class="eyebrow">Blender 算光</div>
-      <h1>一樓到二樓樓梯</h1>
+      <h1>一樓到二樓中堂</h1>
     </div>
     <button id="toggle" class="toggle" type="button" aria-expanded="true" aria-controls="panel-body">收合</button>
   </div>
@@ -182,9 +184,19 @@
     <button data-v="1f" type="button" aria-pressed="true">一樓</button>
     <button data-v="mid" type="button" aria-pressed="false">樓梯間</button>
     <button data-v="2f" type="button" aria-pressed="false">二樓口</button>
+    <button data-v="wc" type="button" aria-pressed="false">廁所門口</button>
   </div>
-  <label class="row eye" for="eye">視線高度 <input id="eye" type="range" min="0.8" max="1.95" step="0.05" value="1.6"> <output id="eye-val" for="eye">1.60 m</output></label>
-  <p class="hint" id="hint">按 W 往前走，可以一路走上樓梯。二樓中堂還沒做，走到樓梯口為止。</p>
+  <div>
+    <div class="lbl" id="rug-lbl">地墊花色（50 × 80）</div>
+    <div class="seg two" role="group" aria-labelledby="rug-lbl">
+      <button data-rug="3" type="button" aria-pressed="true">岩灰流螢</button>
+      <button data-rug="2" type="button" aria-pressed="false">墨絲圓章</button>
+      <button data-rug="0" type="button" aria-pressed="false">金紗輕舞</button>
+      <button data-rug="1" type="button" aria-pressed="false">鎏光棕影</button>
+    </div>
+  </div>
+  <label class="row eye" for="eye">視線高度 <input id="eye" type="range" min="0.8" max="1.9" step="0.05" value="1.6"> <output id="eye-val" for="eye">1.60 m</output></label>
+  <p class="hint" id="hint">按 W 往前走，可以從一樓走上樓梯，到二樓廁所門口看地墊。房門都關著，三樓還沒接。</p>
   <button id="kh-show" class="linkbtn" type="button">顯示操作說明</button>
   </div>
 </div>
@@ -239,11 +251,12 @@ step(5.13, 6.8, 2.36, 3.94, 0);               // 窗邊
 solids.push({ box: [4.1, 5.33, 5.08, 5.23], y0: 0, y1: 0.05 });   // 樓梯側面
 for (let k = 1; k <= 10; k++) step(3.8 + 0.23 * (k - 1), 3.8 + 0.23 * k, 5.36, 5.98, 0.19 * k);
 step(6.1, 6.8, 4.34, 5.98, 2.09);             // 平台
-for (let k = 1; k <= 4; k++) step(6.1 - 0.23 * k, 6.1 - 0.23 * (k - 1), 4.34, 5.08, 2.09 + 0.19 * k);
-step(4.4, 5.18, 4.34, 5.08, 3.04);            // 二樓口
+for (let k = 1; k <= 4; k++) step(6.1 - 0.23 * k, 6.1 - 0.23 * (k - 1), 4.34, 5.08, 2.09 + 0.1734 * k);
+step(4.67, 5.18, 4.34, 5.02, 2.957);          // 二樓口
+step(2.25, 4.67, 4.39, 5.87, 2.957);          // 二樓中堂
 
 // 磚縫底下墊一層灰，不會透出背景
-for (const [x0, x1, z0, z1, y] of [[0.27, 7, 2.16, 6.13, -0.003], [1.5, 5.15, 4.14, 5.23, 3.036], [1.5, 4.48, 5.23, 6.13, 3.036]]) {
+for (const [x0, x1, z0, z1, y] of [[0.27, 7, 2.16, 6.13, -0.003], [2.07, 5.12, 4.214, 5.16, 2.954], [2.07, 4.86, 5.16, 6.045, 2.954]]) {
   const g = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshBasicMaterial({ color: 0x8b8882 }));
   g.rotation.x = -Math.PI / 2;
   g.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
@@ -253,9 +266,10 @@ for (const [x0, x1, z0, z1, y] of [[0.27, 7, 2.16, 6.13, -0.003], [1.5, 5.15, 4.
 const VIEWS = {   // 站的位置（腳底）、看的方向
   '1f': { at: [2.6, 0, 3.86], to: [7, 1.2, 4.35] },
   mid: { at: [4.95, 1.14, 5.62], to: [7, 2.8, 5.05] },
-  '2f': { at: [4.7, 3.04, 4.72], to: [6.9, 2.75, 5.15] }
+  '2f': { at: [4.72, 2.957, 4.68], to: [6.9, 2.7, 5.15] },
+  wc: { at: [3.75, 2.957, 5.1], to: [2.2, 3.15, 5.62] }
 };
-const viewBtns = [...document.querySelectorAll('.seg button')];
+const viewBtns = [...document.querySelectorAll('[data-v]')];
 const markView = name => viewBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === name)));
 function setView(name) {
   const v = VIEWS[name];
@@ -267,6 +281,27 @@ function setView(name) {
 }
 viewBtns.forEach(b => b.addEventListener('click', () => { setView(b.dataset.v); b.blur(); }));
 
+// ---------- 地墊花色：四張貼圖共用同一份光 ----------
+const rugBtns = [...document.querySelectorAll('[data-rug]')];
+const rugMaps = {};
+let rugMesh = null, rugNow = '3';
+const texLoader = new THREE.TextureLoader();
+function setRug(id) {
+  rugNow = id;
+  rugBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rug === id)));
+  if (!rugMesh) return;
+  if (!rugMaps[id]) {
+    const t = texLoader.load('rug_' + id + '.jpg', () => { if (rugNow === id) { rugMesh.material.map = t; rugMesh.material.needsUpdate = true; } });
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    rugMaps[id] = t;
+  } else if (rugMaps[id].image) {
+    rugMesh.material.map = rugMaps[id];
+  }
+}
+rugBtns.forEach(b => b.addEventListener('click', () => { setRug(b.dataset.rug); b.blur(); }));
+
 new GLTFLoader().load('stairs.glb', gltf => {
   const aniso = renderer.capabilities.getMaxAnisotropy();
   gltf.scene.traverse(o => {
@@ -276,6 +311,8 @@ new GLTFLoader().load('stairs.glb', gltf => {
     o.material = new THREE.MeshBasicMaterial(map ? { map, side: THREE.DoubleSide } : { color: 0xfffaf0 });
   });
   scene.add(gltf.scene);
+  rugMesh = gltf.scene.getObjectByName('rug');
+  setRug(rugNow);
   status.hidden = true;
 }, e => {
   if (e.total) status.textContent = '載入中… ' + Math.round(e.loaded / e.total * 100) + '%';
@@ -365,7 +402,7 @@ let EYE = 1.6;               // 視線離地高度，控制卡的滑桿可以調
   const eyeInput = document.getElementById('eye'), eyeOut = document.getElementById('eye-val');
   try {
     const v = parseFloat(localStorage.getItem('eye-height'));
-    if (v >= 0.8 && v <= 1.95) EYE = v;
+    if (v >= 0.8 && v <= 1.9) EYE = v;
   } catch (e) { /* 讀不到就用預設 */ }
   eyeInput.value = EYE;
   eyeOut.textContent = EYE.toFixed(2) + ' m';
@@ -383,9 +420,9 @@ let EYE = 1.6;               // 視線離地高度，控制卡的滑桿可以調
 // 腳下 2.8 m 內可以踩的面高度；沒有就回傳 null（代表在飛或腳下是空的）
 function groundBelow() {
   if (!walkables.length) return null;
-  // 從離地約 2.6 m 往下打，不會打到樓上的地板
+  // 從眼睛上方一點往下打，不會打到樓上的地板
   kbOrigin.copy(camera.position);
-  kbOrigin.y += 2.6 - EYE;
+  kbOrigin.y += 0.25;
   kbRay.set(kbOrigin, kbDown);
   kbRay.far = 4.6;
   const hit = kbRay.intersectObjects(walkables, false)[0];
