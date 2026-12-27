@@ -284,8 +284,8 @@ step(0.45, 3.85, 6.37, 9.2, 2.957);           // 中房間
 step(0.95, 3.28, 9.2, 9.8, 2.957);
 step(0.45, 3.85, 9.8, 11.85, 2.957);
 step(4.38, 4.95, 5.87, 6.4, 2.957);            // 東後房門口
-step(4.38, 6.84, 6.4, 9.62, 2.957);           // 東後房
-step(4.38, 6.7, 9.62, 11.58, 2.957);
+step(4.38, 6.84, 6.4, 9.2, 2.957);            // 東後房
+step(4.38, 6.62, 9.2, 11.58, 2.957);
 step(4.38, 6.55, 11.58, 11.86, 2.957);
 solids.push({ box: [4.95, 5.2, 6.1, 7.18], y0: 2.957, y1: 3.007 });   // 打開的門片
 solids.push({ box: [5.1, 7.02, 6.1, 6.92], y0: 2.957, y1: 3.007 });   // 衣櫃
@@ -454,8 +454,19 @@ function glassMaterial(frosted) {
         float c = abs(dot(V, normalize(vN)));
         vec3 col = look(V, 0.0) * 1.12;
         if (uFrost > 0.5) {
-          float n = fract(sin(dot(floor(vW * 420.0), vec3(12.9, 78.2, 37.7))) * 43758.5);
-          col = mix(look(V, 7.0), vec3(0.62, 0.66, 0.68), 0.45) * (0.93 + 0.07 * n);
+          // 花玻璃：一顆一顆 1 公分左右的凸面，每顆把外面的光折到不同方向；離遠了紋路自然淡掉
+          vec2 q = vec2(abs(vN.x) > 0.5 ? vW.z : vW.x, vW.y) * 95.0, g = floor(q), best = vec2(0.0);
+          float near = 9.0, px = max(fwidth(q.x), fwidth(q.y)), fade = 1.0 - smoothstep(0.35, 1.3, px);
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 cell = g + vec2(float(i), float(j));
+            vec2 o = cell + 0.5 + 0.42 * (fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5) - 0.5) * 2.0 - q;
+            float l = dot(o, o);
+            if (l < near) { near = l; best = o; }
+          }
+          vec3 side = abs(vN.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+          vec3 bent = normalize(V + (side * best.x + vec3(0.0, 1.0, 0.0) * best.y) * 0.55 * fade);
+          col = mix(look(bent, 5.0), look(V, 7.0), 0.35) * 0.9 + 0.08;
+          col *= 1.0 + fade * (0.16 - 0.5 * near);
         }
         col = mix(col, vec3(0.5, 0.5, 0.49), 0.05 + 0.75 * pow(1.0 - c, 5.0));
         gl_FragColor = vec4(col, 1.0);
@@ -467,28 +478,25 @@ function glassMaterial(frosted) {
   return m;
 }
 const clearGlass = glassMaterial(false), frostGlass = glassMaterial(true);
-// 軸向（x＝面朝南北、y＝面朝東西）、位置、左右、上下、霧面的格子（由小座標往大座標）。座標照模型
+// 軸向（x＝面朝南北、y＝面朝東西）、位置、左右、上下、玻璃往外偏的方向、是不是花玻璃。座標照模型
+// 🛑 只有大房間大窗是透明玻璃，其他全部是花玻璃（使用者 12-28）
 const F2 = 2.957;
 [
-  ['x', -0.11, 0.94, 3.34, F2 + 0.93, F2 + 2.50, 1, []],                 // 大房間大窗
-  ['y', 4.19, -1.72, -0.74, F2 + 0.95, F2 + 2.49, 1, [1]],               // 大房間小窗
-  ['x', -2.04, 5.55, 7.02, F2 + 0.18, F2 + 2.48, 1, []],                 // 凹室落地窗
-  ['x', -12.094, 1.42, 2.92, F2 + 0.95, F2 + 2.30, -1, []],              // 中房間
-  ['y', 0.11, -11.45, -10.55, F2 + 0.95, F2 + 2.30, -1, []],
-  ['x', -12.094, 4.733, 6.233, F2 + 0.95, F2 + 2.30, -1, [0]],           // 東後房
-  ['y', 0.13, -5.65, -4.67, 0.95, 2.30, -1, [0, 1]],                     // 一樓
-  ['x', -1.97, 4.70, 6.68, 0.95, 2.30, 1, [0, 1]]
+  ['x', -0.104, 0.935, 3.345, 3.885, 5.465, 0, false],                   // 大房間大窗：一大兩小三片
+  ['y', 4.188, -1.725, -0.735, 3.905, 5.455, 0, true],                   // 大房間小窗
+  ['x', -2.045, 5.545, 7.025, 3.132, 5.442, 0, true],                    // 凹室高窗
+  ['x', -12.094, 1.42, 2.92, F2 + 0.95, F2 + 2.30, -1, true],            // 中房間
+  ['y', 0.11, -11.45, -10.55, F2 + 0.95, F2 + 2.30, -1, true],
+  ['x', -12.094, 4.733, 6.233, F2 + 0.95, F2 + 2.30, -1, true],          // 東後房
+  ['y', 0.13, -5.65, -4.67, 0.95, 2.30, -1, true],                       // 一樓
+  ['x', -1.97, 4.70, 6.68, 0.95, 2.30, 1, true]
 ].forEach(([ax, c, a, b, z0, z1, out, frost]) => {
-  const n = 2;
-  for (let i = 0; i < n; i++) {
-    const u0 = a + (b - a) * i / n, w = (b - a) / n;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.001, z1 - z0 - 0.01), frost.includes(i) ? frostGlass : clearGlass);
-    const p = c + out * 0.028;
-    if (ax === 'x') m.position.set(u0 + w / 2, (z0 + z1) / 2, -p);
-    else { m.position.set(p, (z0 + z1) / 2, -(u0 + w / 2)); m.rotation.y = Math.PI / 2; }
-    m.renderOrder = 1;
-    scene.add(m);
-  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a - 0.001, z1 - z0 - 0.01), frost ? frostGlass : clearGlass);
+  const p = c + out * 0.028;
+  if (ax === 'x') m.position.set((a + b) / 2, (z0 + z1) / 2, -p);
+  else { m.position.set(p, (z0 + z1) / 2, -(a + b) / 2); m.rotation.y = Math.PI / 2; }
+  m.renderOrder = 1;
+  scene.add(m);
 });
 const outsideOnly = [];                        // 反射那一趟不畫（那張畫布沒有模板緩衝）
 fetch('terrace.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
@@ -549,7 +557,7 @@ scene.add(slats);
 const blindBox = (w, h, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), blindMat); m.position.set(x, 0, z); m.frustumCulled = false; scene.add(m); return m; };
 const blindRail = blindBox(BLIND.x1 - BLIND.x0, 0.022, 0.05, (BLIND.x0 + BLIND.x1) / 2, BLIND.z);
 const blindTapes = [];
-for (let i = 0; i < 8; i++) for (const dz of [-0.029, 0.029]) blindTapes.push(blindBox(0.01, 1, 0.001, 1.128 + i * 0.289, BLIND.z + dz));
+for (let i = 0; i < 8; i++) for (const dz of [-0.029, 0.029]) blindTapes.push(blindBox(0.026, 1, 0.001, 1.128 + i * 0.289, BLIND.z + dz));
 const blindCord = blindBox(0.004, 1, 0.004, 3.24, BLIND.z + 0.035);
 const blindTassel = blindBox(0.016, 0.06, 0.016, 3.24, BLIND.z + 0.035);
 const blindHit = new THREE.Mesh(new THREE.BoxGeometry(BLIND.x1 - BLIND.x0, 1.86, 0.08), hiddenMat);
