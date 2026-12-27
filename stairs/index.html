@@ -404,6 +404,7 @@ function bakedMaterial(map, kind, normalMap, lamp) {
           vec3 V = normalize(cameraPosition - vW), n = normalize(cross(dFdx(vW), dFdy(vW)));
           if (dot(n, V) < 0.0) n = -n;
           float F = 0.03 + 0.14 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+          ${kind === 'satinKit' ? '// 廚房壁磚的縫只有 2 公釐，烘光貼圖抓不到會變黑，顏色直接給\n          if (abs(vW.x - 0.2454) < 0.0002 || abs(vW.x - 4.1016) < 0.0002 || abs(vW.z - 9.6354) < 0.0002) gl_FragColor.rgb = vec3(0.56, 0.56, 0.55);' : ''}
           ${kind === 'satinWin' ? 'gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.78, 0.71), uOut);' : /satin(Bar|Step)/.test(kind) ? 'gl_FragColor.rgb *= 1.3;      // 踏板比照片暗，提亮' : ''}
           vec3 r = reflect(-V, n);
           vec3 env = mix(vec3(0.24, 0.22, 0.20), vec3(0.62, 0.60, 0.57), smoothstep(-0.3, 0.8, r.y));
@@ -710,7 +711,7 @@ new GLTFLoader().load('stairs.glb', gltf => {
     if (!o.isMesh) return;
     const map = o.material.emissiveMap;
     if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = aniso; }
-    const kind = /^floor[2345]$/.test(o.name) ? 'floor' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win|kitchen)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : o.name === 'win' ? 'satinWin' : 'satin') : '';
+    const kind = /^floor[2345]$/.test(o.name) ? 'floor' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win|kitchen)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : o.name === 'win' ? 'satinWin' : o.name === 'kitchen' ? 'satinKit' : 'satin') : '';
     o.material = bakedMaterial(map, kind, o.name === 'floor2' ? floorNormal : null, !map);
     if (refl[kind]) refl[kind].meshes.push(o);
     if (/^(terrace|deck|deck_seam)$/.test(o.name)) {
