@@ -63,6 +63,7 @@
   .dims dd { margin: 0; }
   .seg { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
   .seg.two { grid-template-columns: 1fr 1fr; }
+  .seg.three { grid-template-columns: repeat(3, 1fr); }
   .lbl { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .seg button { border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 12.5px; padding: 7px 0; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 500; }
@@ -200,6 +201,14 @@
       <button data-rug="1" type="button" aria-pressed="false">鎏光棕影</button>
     </div>
   </div>
+  <div>
+    <div class="lbl" id="blind-lbl">大房間窗簾（也可以直接點窗簾）</div>
+    <div class="seg three" role="group" aria-labelledby="blind-lbl">
+      <button data-blind="down" type="button" aria-pressed="false">放下</button>
+      <button data-blind="open" type="button" aria-pressed="true">透光</button>
+      <button data-blind="up" type="button" aria-pressed="false">收起</button>
+    </div>
+  </div>
   <label class="row eye" for="eye">視線高度 <input id="eye" type="range" min="0.8" max="1.9" step="0.05" value="1.6"> <output id="eye-val" for="eye">1.60 m</output></label>
   <p class="hint" id="hint">按 W 往前走，一樓到二樓都走得通，大房間、中房間、東後房、廚房可以進去。三樓和其他關著的門還沒接。</p>
   <button id="kh-show" class="linkbtn" type="button">顯示操作說明</button>
@@ -224,7 +233,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 
 const stage = document.getElementById('stage');
 const status = document.getElementById('status');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.NoToneMapping;   // 光和曝光都已經烤進貼圖
 stage.appendChild(renderer.domElement);
@@ -386,6 +395,7 @@ function renderReflections() {
   if (p.y < 2.957 + 0.2) return;                     // 只有在二樓才需要
   const oldBg = scene.background;
   pass.on.value = 1;
+  outsideOnly.forEach(o => { o.visible = false; });
   scene.background = null;
   renderer.setClearColor(0xd9d9d6, 1);
   for (const [k, r] of Object.entries(refl)) {
@@ -412,8 +422,194 @@ function renderReflections() {
   }
   renderer.setRenderTarget(null);
   pass.on.value = 0;
+  outsideOnly.forEach(o => { o.visible = true; });
   scene.background = oldBg;
 }
+
+// ---------- 窗外：玻璃位置放一片「看出去」的面，依視線方向取戶外全景；同時在模板緩衝記號，陽台欄杆只畫在玻璃範圍裡 ----------
+// 全景是一般住宅區（Poly Haven，CC0），不是實際鄰居
+const outsideTex = new THREE.TextureLoader().load('outside.jpg');
+outsideTex.flipY = false;
+outsideTex.colorSpace = THREE.SRGBColorSpace;
+outsideTex.wrapS = THREE.RepeatWrapping;
+const passUniforms = { uPass: pass.on, uAxis: pass.axis, uAt: pass.at };
+const PASS_HEAD = 'varying vec3 vW; uniform float uPass; uniform vec3 uAxis; uniform float uAt;';
+const PASS_TAIL = 'if (uPass > 0.5) { float d = dot(vW, uAxis) - uAt; if (d < 0.0005) discard; gl_FragColor.a = d; } else gl_FragColor.a = 1.0;\n#include <colorspace_fragment>';
+function glassMaterial(frosted) {
+  const m = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, depthWrite: false,
+    uniforms: { ...passUniforms, uMap: { value: outsideTex }, uFrost: { value: frosted ? 1 : 0 } },
+    vertexShader: 'varying vec3 vW; varying vec3 vN; void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
+    fragmentShader: PASS_HEAD + `varying vec3 vN; uniform sampler2D uMap; uniform float uFrost;
+      vec3 look(vec3 d, float lod) {
+        // 全景是站在地上 1.7 m 拍的；人在二樓時要換算：地面更遠、15 m 外的房子和樹往下移
+        float h = max(cameraPosition.y, 1.7), t = d.y / max(length(d.xz), 1e-4);
+        t = max(t < 0.0 ? t * 1.7 / h : t, t + (h - 1.7) / 15.0);
+        d = normalize(vec3(normalize(d.xz), t).xzy);
+        float u = atan(d.z, d.x) / 6.2831853 + 0.87, v = (0.5 - asin(d.y) / 3.14159265 - 0.12) / 0.58;
+        return textureLod(uMap, vec2(u, clamp(v, 0.004, 0.996)), lod).rgb;
+      }
+      void main() {
+        vec3 V = normalize(vW - cameraPosition);
+        float c = abs(dot(V, normalize(vN)));
+        vec3 col = look(V, 0.0) * 1.12;
+        if (uFrost > 0.5) {
+          float n = fract(sin(dot(floor(vW * 420.0), vec3(12.9, 78.2, 37.7))) * 43758.5);
+          col = mix(look(V, 7.0), vec3(0.62, 0.66, 0.68), 0.45) * (0.93 + 0.07 * n);
+        }
+        col = mix(col, vec3(0.5, 0.5, 0.49), 0.05 + 0.75 * pow(1.0 - c, 5.0));
+        gl_FragColor = vec4(col, 1.0);
+        ` + PASS_TAIL + ' }'
+  });
+  m.stencilWrite = true;
+  m.stencilRef = frosted ? 2 : 1;
+  m.stencilZPass = THREE.ReplaceStencilOp;
+  return m;
+}
+const clearGlass = glassMaterial(false), frostGlass = glassMaterial(true);
+// 軸向（x＝面朝南北、y＝面朝東西）、位置、左右、上下、霧面的格子（由小座標往大座標）。座標照模型
+const F2 = 2.957;
+[
+  ['x', -0.11, 0.94, 3.34, F2 + 0.93, F2 + 2.50, 1, []],                 // 大房間大窗
+  ['y', 4.19, -1.72, -0.74, F2 + 0.95, F2 + 2.49, 1, [1]],               // 大房間小窗
+  ['x', -2.04, 5.55, 7.02, F2 + 0.18, F2 + 2.48, 1, []],                 // 凹室落地窗
+  ['x', -12.094, 1.42, 2.92, F2 + 0.95, F2 + 2.30, -1, []],              // 中房間
+  ['y', 0.11, -11.45, -10.55, F2 + 0.95, F2 + 2.30, -1, []],
+  ['x', -12.094, 4.733, 6.233, F2 + 0.95, F2 + 2.30, -1, [0]],           // 東後房
+  ['y', 0.13, -5.65, -4.67, 0.95, 2.30, -1, [0, 1]],                     // 一樓
+  ['x', -1.97, 4.70, 6.68, 0.95, 2.30, 1, [0, 1]]
+].forEach(([ax, c, a, b, z0, z1, out, frost]) => {
+  const n = 2;
+  for (let i = 0; i < n; i++) {
+    const u0 = a + (b - a) * i / n, w = (b - a) / n;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.001, z1 - z0 - 0.01), frost.includes(i) ? frostGlass : clearGlass);
+    const p = c + out * 0.028;
+    if (ax === 'x') m.position.set(u0 + w / 2, (z0 + z1) / 2, -p);
+    else { m.position.set(p, (z0 + z1) / 2, -(u0 + w / 2)); m.rotation.y = Math.PI / 2; }
+    m.renderOrder = 1;
+    scene.add(m);
+  }
+});
+const outsideOnly = [];                        // 反射那一趟不畫（那張畫布沒有模板緩衝）
+fetch('terrace.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
+  const nRail = new Int32Array(buf, 0, 1)[0], q = new Int16Array(buf, 4);
+  const part = (from, to, color, tile) => {
+    const v = new Float32Array((to - from) * 3);
+    for (let i = from; i < to; i++) v.set([q[i * 3] / 1000, q[i * 3 + 2] / 1000, -q[i * 3 + 1] / 1000], (i - from) * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(v, 3));
+    g.computeVertexNormals();
+    const m = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(color) }, uT: { value: tile ? 1 : 0 } },
+      vertexShader: 'varying vec3 vN; varying vec3 vP; void main() { vN = normal; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec3 vN; varying vec3 vP; uniform vec3 uC; uniform float uT; void main() { vec3 n = normalize(vN); vec2 q = vP.xz / 0.3, f = abs(fract(q) - 0.5); float k = 1.0 - uT * (0.35 * step(0.485, max(f.x, f.y)) + 0.1 * fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5)); gl_FragColor = vec4(uC * k * (0.55 + 0.35 * abs(n.y) + 0.15 * abs(n.x)), 1.0);\n#include <colorspace_fragment>\n }'
+    });
+    m.stencilWrite = true;
+    m.stencilRef = 1;
+    m.stencilFunc = THREE.EqualStencilFunc;
+    const o = new THREE.Mesh(g, m);
+    o.renderOrder = 2;
+    scene.add(o);
+    outsideOnly.push(o);
+  };
+  part(0, nRail, 0x4a4d50, false);
+  part(nRail, q.length / 3, 0xa9a8a4, true);
+}).catch(() => { /* 沒有欄杆也不影響 */ });
+
+// ---------- 大房間的百葉窗：葉片是活的 ----------
+const BLIND = { x0: 1.0, x1: 3.28, z: 0.339, top: F2 + 2.625, low: F2 + 0.895, n: 41, w: 0.05 };
+const BLIND_STATE = { down: { lift: 0, tilt: 1.16 }, open: { lift: 0, tilt: 0.14 }, up: { lift: 1, tilt: 0 } };
+const blindMat = new THREE.ShaderMaterial({
+  side: THREE.DoubleSide, uniforms: passUniforms,
+  vertexShader: `varying vec3 vW; varying vec3 vN; varying float vS;
+    void main() {
+      vS = 0.0;
+      mat4 M = modelMatrix;
+      #ifdef USE_INSTANCING
+        M = M * instanceMatrix;
+        vS = -position.z / 0.05 + 0.5;                          // 0＝靠房間那邊、1＝靠窗那邊
+      #endif
+      vW = (M * vec4(position, 1.0)).xyz; vN = normalize(mat3(M) * normal);
+      gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+    }`,
+  fragmentShader: PASS_HEAD + `varying vec3 vN; varying float vS;
+    void main() {
+      vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+      vec3 L = vec3(2.18, 5.62, 2.60) - vW;                       // 房間中間的燈
+      float lamp = max(dot(n, normalize(L)), 0.0), strip = max(n.y, 0.0) * exp(-(5.66 - vW.y) * 9.0);
+      float sky = max(dot(n, normalize(vec3(0.0, 0.5, -1.0))), 0.0);
+      vec3 col = vec3(0.86) * (0.34 + 0.42 * lamp) + vec3(0.13, 0.15, 0.18) * sky + vec3(0.5, 0.4, 0.27) * strip;
+      col *= 1.0 - 0.5 * (1.0 - abs(normalize(vN).y)) * smoothstep(0.45, 1.0, vS);      // 立起來時，上緣被上一片遮到會暗
+      gl_FragColor = vec4(min(col, vec3(1.0)), 1.0);
+      ` + PASS_TAIL + ' }'
+});
+const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(BLIND.x1 - BLIND.x0, 0.0028, BLIND.w), blindMat, BLIND.n);
+slats.frustumCulled = false;
+scene.add(slats);
+const blindBox = (w, h, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), blindMat); m.position.set(x, 0, z); m.frustumCulled = false; scene.add(m); return m; };
+const blindRail = blindBox(BLIND.x1 - BLIND.x0, 0.022, 0.05, (BLIND.x0 + BLIND.x1) / 2, BLIND.z);
+const blindTapes = [];
+for (let i = 0; i < 8; i++) for (const dz of [-0.029, 0.029]) blindTapes.push(blindBox(0.01, 1, 0.001, 1.128 + i * 0.289, BLIND.z + dz));
+const blindCord = blindBox(0.004, 1, 0.004, 3.24, BLIND.z + 0.035);
+const blindTassel = blindBox(0.016, 0.06, 0.016, 3.24, BLIND.z + 0.035);
+const blindHit = new THREE.Mesh(new THREE.BoxGeometry(BLIND.x1 - BLIND.x0, 1.86, 0.08), hiddenMat);
+blindHit.position.set((BLIND.x0 + BLIND.x1) / 2, F2 + 1.77, BLIND.z);
+blindHit.updateMatrixWorld();
+let blindNow = 'open';
+const blindPose = { ...BLIND_STATE.open };
+const slatM = new THREE.Matrix4(), slatQ = new THREE.Quaternion(), slatP = new THREE.Vector3(), slatS = new THREE.Vector3(1, 1, 1), xAxis = new THREE.Vector3(1, 0, 0);
+function layBlind() {
+  const stack = 0.0044, topRail = BLIND.top - (BLIND.n + 1) * stack - 0.012;
+  const rail = BLIND.low - 0.028 + (topRail - BLIND.low + 0.028) * blindPose.lift;
+  for (let i = 0; i < BLIND.n; i++) {                              // 由下往上數；被底條推到的葉片會疊起來、放平
+    const rest = BLIND.low + (BLIND.top - BLIND.low) * i / (BLIND.n - 1), pushed = rail + 0.016 + i * stack;
+    const free = Math.min(Math.max((rest - pushed) / 0.05, 0), 1);
+    slatQ.setFromAxisAngle(xAxis, blindPose.tilt * free);
+    slatM.compose(slatP.set((BLIND.x0 + BLIND.x1) / 2, Math.max(rest, pushed), BLIND.z), slatQ, slatS);
+    slats.setMatrixAt(i, slatM);
+  }
+  slats.instanceMatrix.needsUpdate = true;
+  blindRail.position.y = rail;
+  const h = F2 + 2.638 - rail;
+  blindTapes.forEach(t => { t.scale.y = h; t.position.y = rail + h / 2; });
+  const end = F2 + 0.92 + 1.2 * blindPose.lift, ch = F2 + 2.638 - end;
+  blindCord.scale.y = ch;
+  blindCord.position.y = end + ch / 2;
+  blindTassel.position.y = end - 0.03;
+}
+layBlind();
+const blindBtns = [...document.querySelectorAll('[data-blind]')];
+function setBlind(name) {
+  blindNow = name;
+  blindBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.blind === name)));
+}
+blindBtns.forEach(b => b.addEventListener('click', () => { setBlind(b.dataset.blind); b.blur(); }));
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function moveBlind(dt) {
+  const to = BLIND_STATE[blindNow], go = (k, speed) => {
+    const d = to[k] - blindPose[k], s = calm ? Infinity : speed * dt;
+    if (d) blindPose[k] = Math.abs(d) <= s ? to[k] : blindPose[k] + Math.sign(d) * s;
+    return d !== 0;
+  };
+  const a = go('lift', 0.55), b = go('tilt', 1.6);
+  if (a || b) layBlind();
+}
+// 點一下窗簾就換下一種（拖曳轉頭不算）；人要在大房間裡
+const pickRay = new THREE.Raycaster(), pickAt = new THREE.Vector2();
+function blindUnder(e) {
+  if (camera.position.y < 3.2 || camera.position.z > 3.95) return false;
+  const r = renderer.domElement.getBoundingClientRect();
+  pickAt.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+  pickRay.setFromCamera(pickAt, camera);
+  return pickRay.intersectObject(blindHit, false).length > 0;
+}
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => { downAt = e.button === 0 ? [e.clientX, e.clientY] : null; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 || !blindUnder(e)) return;
+  setBlind({ open: 'up', up: 'down', down: 'open' }[blindNow]);
+});
+renderer.domElement.addEventListener('pointermove', e => { if (!e.buttons) renderer.domElement.style.cursor = blindUnder(e) ? 'pointer' : ''; });
 
 const floorNormal = new THREE.TextureLoader().load('floor2_n.png');
 floorNormal.flipY = false;
@@ -577,8 +773,10 @@ new ResizeObserver(resize).observe(stage);
 resize();
 
 setView('1f');
+const blindClock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   if (keyboardMove()) markView('');
+  moveBlind(Math.min(blindClock.getDelta(), 0.05));
   controls.update();
   camera.updateMatrixWorld();
   renderReflections();
