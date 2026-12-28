@@ -75,6 +75,16 @@
   .hint { margin: 0; font-size: 12px; color: var(--muted); }
   .err { position: fixed; inset: 0; display: grid; place-items: center; padding-inline: 24px; text-align: center; color: var(--muted); }
 
+  /* 觸控裝置：左下角推著走、右下角轉視角的兩個圓盤（只有手機、平板有） */
+  .stick {
+    position: fixed; z-index: 6; left: calc(20px + env(safe-area-inset-left, 0px)); bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    width: 124px; height: 124px; border-radius: 50%; background: rgba(20, 24, 26, 0.32); border: 1.5px solid rgba(255, 255, 255, 0.55);
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
+  .stick.right { left: auto; right: calc(20px + env(safe-area-inset-right, 0px)); }
+  .stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); pointer-events: none; }
+  .stick svg { position: absolute; inset: 0; pointer-events: none; }
+
   /* 鍵盤操作說明：開場浮在畫面下方的半透明鍵帽 */
   .keyhint {
     position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 5;
@@ -172,6 +182,14 @@
   <div class="kh-foot">點一下關閉，左上選單可以再叫出來</div>
 </div>
 
+<div class="stick" id="stick" role="group" aria-label="推著走：上前進、下後退、左右平移" hidden>
+  <svg viewBox="0 0 124 124" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"><path d="M55 16l7-7 7 7M55 108l7 7 7-7M16 55l-7 7 7 7M108 55l7 7-7 7"/></svg>
+  <i></i>
+</div>
+<div class="stick right" id="stick-look" role="group" aria-label="轉視角：左右轉、上抬頭、下低頭" hidden>
+  <svg viewBox="0 0 124 124" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"><path d="M55 16l7-7 7 7M55 108l7 7 7-7M16 55l-7 7 7 7M108 55l7 7-7 7"/></svg>
+  <i></i>
+</div>
 <div class="panel" id="panel">
   <div class="head">
     <div>
@@ -234,7 +252,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 if (matchMedia('(pointer: coarse)').matches) {
-  document.getElementById('hint').textContent = '單指轉視角、雙指縮放與平移，上面三個按鈕可以換位置。';
+  document.getElementById('hint').textContent = '左邊圓盤走路：上前進、下後退、左右平移。右邊圓盤轉視角：左右轉、上抬頭、下低頭；直接在畫面上拖曳也可以轉。';
 }
 
 // 手機、平板用貼圖縮小的模型（原尺寸要 2GB 記憶體，手機瀏覽器會強制重新載入）。
@@ -881,6 +899,26 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => held.delete(e.code));
 addEventListener('blur', () => held.clear());
+// 觸控的兩個圓盤（像遊戲手把）：左邊走路、右邊轉視角；x 往右、y 往上，推越遠越快
+const push = { x: 0, y: 0 }, gaze = { x: 0, y: 0 };
+if (matchMedia('(pointer: coarse)').matches) for (const [name, out] of [['stick', push], ['stick-look', gaze]]) {
+  const el = document.getElementById(name), knob = el.querySelector('i');
+  let id = null;
+  const set = (x, y) => { out.x = x; out.y = y; knob.style.transform = `translate(${x * 38}px, ${-y * 38}px)`; };
+  const drag = e => {
+    const b = el.getBoundingClientRect();
+    let x = (e.clientX - b.left - b.width / 2) / 44, y = -(e.clientY - b.top - b.height / 2) / 44;
+    const d = Math.hypot(x, y);
+    if (d > 1) { x /= d; y /= d; }
+    set(d < 0.15 ? 0 : x, d < 0.15 ? 0 : y);
+  };
+  el.hidden = false;
+  el.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); drag(e); e.preventDefault(); });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) drag(e); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, e => { if (e.pointerId === id) { id = null; set(0, 0); } });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('blur', () => { id = null; set(0, 0); });
+}
 const kbClock = new THREE.Clock();
 const kbUp = new THREE.Vector3(0, 1, 0), kbFwd = new THREE.Vector3(), kbRight = new THREE.Vector3(), kbMove = new THREE.Vector3();
 const kbTry = new THREE.Vector3();
@@ -888,7 +926,8 @@ const KB_SLIDE = [0, 0.44, -0.44, 0.87, -0.87, 1.3, -1.3];
 // 每格呼叫一次；這格有移動或轉向就回傳 true
 function keyboardMove() {
   const dt = Math.min(kbClock.getDelta(), 0.05);
-  if (!held.size) return false;
+  const pushed = Math.hypot(push.x, push.y);
+  if (!held.size && !pushed && !gaze.x && !gaze.y) return false;
   const h = c => held.has(c);
   const boost = h('ShiftLeft') || h('ShiftRight') ? 2.5 : 1;
   kbFwd.subVectors(controls.target, camera.position).setY(0);
@@ -900,11 +939,12 @@ function keyboardMove() {
   if (h('KeyS') || h('ArrowDown')) kbMove.sub(kbFwd);
   if (h('KeyD')) kbMove.add(kbRight);
   if (h('KeyA')) kbMove.sub(kbRight);
+  kbMove.addScaledVector(kbFwd, push.y).addScaledVector(kbRight, push.x);
   if (h('KeyR')) kbMove.y += 1;
   if (h('KeyF')) kbMove.y -= 1;
   let moved = false;
   if (kbMove.lengthSq() > 0) {
-    kbMove.normalize().multiplyScalar(KB.speed * boost * dt);
+    kbMove.normalize().multiplyScalar(KB.speed * boost * dt * (held.size ? 1 : pushed));
     // 走在地上時，下一步腳下沒有地板（牆外、樓板邊、挑空）就擋下來；按 R/F 飛行時不擋
     // 被擋時依序試左右偏 25°、50°、75°，找得到地板就順著那個方向走（貼牆滑、沿弧形樓梯走）
     // 一步之內腳下高度差超過 0.3 m、或頭頂快撞到東西也算擋住：樓梯、電扶梯旁邊不能直接跨上跨下或鑽到底下
@@ -923,13 +963,13 @@ function keyboardMove() {
       camera.position.sub(kbTry);
     }
   }
-  const turn = (h('ArrowLeft') || h('KeyQ') ? 1 : 0) - (h('ArrowRight') || h('KeyE') ? 1 : 0);
+  const turn = (h('ArrowLeft') || h('KeyQ') ? 1 : 0) - (h('ArrowRight') || h('KeyE') ? 1 : 0) - gaze.x * Math.abs(gaze.x);      // 輕推轉得慢，方便對準
   if (turn) {
     const off = controls.target.clone().sub(camera.position).applyAxisAngle(kbUp, turn * KB.turn * dt);
     controls.target.copy(camera.position).add(off);
     moved = true;
   }
-  const look = (h('KeyT') ? 1 : 0) - (h('KeyG') ? 1 : 0);
+  const look = (h('KeyT') ? 1 : 0) - (h('KeyG') ? 1 : 0) + gaze.y * Math.abs(gaze.y);
   if (look) {
     const off = controls.target.clone().sub(camera.position);
     const len = off.length();
