@@ -184,6 +184,8 @@
   <div class="seg" role="group" aria-label="位置">
     <button data-v="door" type="button" aria-pressed="false">大門</button>
     <button data-v="bar" type="button" aria-pressed="false">吧檯</button>
+    <button data-v="cab" type="button" aria-pressed="false">大櫃</button>
+    <button data-v="sit" type="button" aria-pressed="false">桌椅</button>
     <button data-v="1f" type="button" aria-pressed="true">樓梯口</button>
     <button data-v="mid" type="button" aria-pressed="false">樓梯間</button>
     <button data-v="2f" type="button" aria-pressed="false">二樓口</button>
@@ -236,7 +238,18 @@ if (matchMedia('(pointer: coarse)').matches) {
 const stage = document.getElementById('stage');
 const status = document.getElementById('status');
 const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// 一般螢幕也用兩倍解析度畫再縮小，邊緣和細線才不會有鋸齒；跑不動（每秒不到 40 格）就一級一級降
+const sharp = matchMedia('(pointer: coarse)').matches ? [Math.min(devicePixelRatio, 2)] : [Math.max(devicePixelRatio, 2), 1.5, 1].filter((q, i) => !i || q >= Math.min(devicePixelRatio, 1));
+let sharpAt = 0, slowSince = 0, frames = 0;
+renderer.setPixelRatio(sharp[0]);
+function keepSmooth(now) {
+  if (++frames % 60) return;
+  const ms = (now - slowSince) / 60;
+  slowSince = now;
+  if (frames < 180 || ms < 25 || ms > 400 || sharpAt >= sharp.length - 1) return;      // 剛載入、切到別的分頁都不算
+  renderer.setPixelRatio(sharp[++sharpAt]);
+  frames = 0;
+}
 renderer.toneMapping = THREE.NoToneMapping;   // 光和曝光都已經烤進貼圖
 stage.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
@@ -298,9 +311,30 @@ step(4.38, 6.55, 11.58, 11.86, 2.957);
 solids.push({ box: [4.95, 5.2, 6.1, 7.18], y0: 2.957, y1: 3.007 });   // 打開的門片
 solids.push({ box: [5.1, 7.02, 6.1, 6.92], y0: 2.957, y1: 3.007 });   // 衣櫃
 
+// 門片底下的門檻：大門、一樓廁所門
+for (const [x0, x1, z0, z1] of [[1.95, 3.34, 0.05, 0.275], [5.47, 6.38, 9.34, 9.5]]) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshBasicMaterial({ color: 0x4a4744 }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set((x0 + x1) / 2, -0.003, (z0 + z1) / 2);
+  scene.add(m);
+}
+// 家具（模型在 furniture.py，搬位置要一起改）：四周留 15 公分左右
+solids.push(
+  { box: [6.42, 7.1, 7.25, 9.35], y0: 0, y1: 0.05 },            // 一樓廁所門前的大櫃
+  { box: [0.2, 1.0, 5.65, 7.9], y0: 0, y1: 0.05 },              // 三張太師椅
+  { box: [1.12, 2.2, 6.05, 7.53], y0: 0, y1: 0.05 },            // 餐桌
+  { box: [2.0, 2.5, 6.05, 7.53], y0: 0, y1: 0.05 },             // 長板凳
+  { box: [1.3, 2.02, 5.5, 6.25], y0: 0, y1: 0.05 },             // 單椅
+  { x: 1.70, z: 7.69, r: 0.32, y0: 0, y1: 0.05 },               // 圓凳
+  { box: [0.2, 2.0, 1.6, 2.71], y0: 0, y1: 0.05 },              // 按摩椅
+  { box: [2.0, 2.77, 4.5, 5.22], y0: 2.957, y1: 3.007 }         // 二樓廁所旁的小桌
+);
+
 const VIEWS = {   // 站的位置（腳底）、看的方向
   door: { at: [2.5, 0, 5.3], to: [2.55, 1.25, 0.3] },
-  bar: { at: [2.7, 0, 5.8], to: [3.5, 1.15, 9.3] },
+  cab: { at: [4.3, 0, 7.1], to: [6.7, 1.1, 8.5] },
+  sit: { at: [3.3, 0, 3.9], to: [1.2, 0.65, 6.3] },
+  bar: { at: [2.85, 0, 5.8], to: [3.5, 1.15, 9.3] },
   big: { at: [0.9, 2.957, 3.6], to: [2.9, 4.25, 0.3] },
   mid2: { at: [3.1, 2.957, 6.9], to: [1.5, 3.95, 12] },
   deck: { at: [6.2, 2.957, -2.3], to: [3.0, 4.35, 0.6] },
@@ -349,6 +383,7 @@ rugBtns.forEach(b => b.addEventListener('click', () => { setRug(b.dataset.rug); 
 const LAMP = 0xfffdf8;
 const refl = {
   floor: { axis: 1, at: 2.957, size: 768, spread: 0.13 },
+  floor1: { axis: 1, at: 0, size: 768, spread: 0.17 },
   door: { axis: 0, at: 2.02, size: 384, spread: 0.2 }
 };
 for (const r of Object.values(refl)) {
@@ -385,13 +420,29 @@ function bakedMaterial(map, kind, normalMap, lamp) {
           }
           return c / w;
         }`;
-      const v = kind === 'floor' ? 'vec3(0.0, 1.0, 0.0)' : 'vec3(1.0, 0.0, 0.0)';
-      body = (kind === 'floor' ? 'if (uPass < 0.5 && abs(vW.y - 2.957) < 0.004) {' : 'if (uPass < 0.5 && abs(vW.x - 2.02) < 0.002) {') + `
+      const v = kind !== 'door' ? 'vec3(0.0, 1.0, 0.0)' : 'vec3(1.0, 0.0, 0.0)';
+      body = (kind !== 'door' ? 'if (uPass < 0.5 && abs(vW.y - ' + r.at.toFixed(3) + ') < 0.004) {' : 'if (uPass < 0.5 && abs(vW.x - 2.02) < 0.002) {') + `
           vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; vec3 n = ${v}, tilt = vec3(0.0); float gloss = 1.0;
           ${normalMap ? 'vec3 t = texture2D(uN, vMapUv).xyz; tilt = vec3((t.x - 0.5) / 3.0, 0.0, -(t.y - 0.5) / 3.0); gloss = clamp(1.25 - 3.0 * length(t.xy - 0.5), 0.55, 1.15);' : ''}
           float cosv = clamp(dot(n, V), 0.0, 1.0);
-          float F = (0.04 + 0.42 * pow(1.0 - cosv, 5.0)) * gloss;
+          float F = (${kind === 'floor1' ? '0.035 + 0.30' : '0.04 + 0.42'} * pow(1.0 - cosv, 5.0)) * gloss;
           if (cosv > 0.01) gl_FragColor.rgb = min(gl_FragColor.rgb * (1.0 - F) + reflAt(vW, tilt, dist) * F, vec3(1.0));
+        }
+        ` + body;
+    }
+    if (kind === 'gloss') {                      // 家具的漆面、黑皮：用平滑的法線反射天花板燈和白牆
+      sh.vertexShader = sh.vertexShader.replace('varying vec3 vW;', 'varying vec3 vW; varying vec3 vGN;').replace('vW = (', 'vGN = mat3(modelMatrix) * normal; vW = (');
+      head += '\nvarying vec3 vGN;';
+      const lamps = [[2.0, 2.82, 1.7], [2.0, 2.82, 4.3], [2.1, 2.82, 7.7], [5.4, 2.82, 7.9], [5.75, 2.82, 3.05], [3.1, 5.81, 5.13]];
+      body = `if (uPass < 0.5) {
+          vec3 V = normalize(cameraPosition - vW), n = normalize(vGN);
+          if (dot(n, V) < 0.0) n = -n;
+          vec3 R = reflect(-V, n);
+          float F = 0.04 + 0.5 * pow(1.0 - max(dot(n, V), 0.0), 5.0), lum = dot(gl_FragColor.rgb, vec3(0.333));
+          float open = smoothstep(0.0, 0.10, lum) * 0.75 + 0.25;                       // 縫裡、櫃子深處照不到，不要發亮
+          vec3 env = vec3(0.42, 0.42, 0.41) * smoothstep(-0.5, 0.9, R.y) + 0.12;
+          ${lamps.map(([x, y, z]) => `{ vec3 L = vec3(${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}) - vW; float d = length(L); if (L.y > 0.0 && L.y < 2.9) env += vec3(7.0) * pow(max(dot(R, L / d), 0.0), 70.0) / (1.0 + 0.22 * d * d); }`).join('\n          ')}
+          gl_FragColor.rgb = min(gl_FragColor.rgb * 1.12 + env * F * open, vec3(1.0));
         }
         ` + body;
     }
@@ -422,7 +473,7 @@ function bakedMaterial(map, kind, normalMap, lamp) {
 const mirrorM = new THREE.Matrix4(), biasM = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 function renderReflections() {
   const p = camera.position;
-  if (p.y < 2.957 + 0.2) return;                     // 只有在二樓才需要
+  const up = p.y >= 2.957 + 0.2;
   const oldBg = scene.background;
   pass.on.value = 1;
   [...outsideOnly, ...terraceMeshes, sky].forEach(o => { o.visible = false; });
@@ -430,6 +481,7 @@ function renderReflections() {
   renderer.setClearColor(0xd9d9d6, 1);
   for (const [k, r] of Object.entries(refl)) {
     if (!r.meshes.length || p.getComponent(r.axis) <= r.at) continue;
+    if (k === 'floor1' ? p.y > 4.2 : !up) continue;      // 二樓的反光只在二樓畫；一樓的到樓梯平台為止
     if (k === 'door' && (p.x > 5.3 || p.z < 4.2 || p.z > 6.1)) continue;
     const s = [1, 1, 1], o = [0, 0, 0];
     s[r.axis] = -1; o[r.axis] = 2 * r.at;
@@ -711,7 +763,7 @@ new GLTFLoader().load('stairs.glb', gltf => {
     if (!o.isMesh) return;
     const map = o.material.emissiveMap;
     if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = aniso; }
-    const kind = /^floor[2345]$/.test(o.name) ? 'floor' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win|kitchen)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : o.name === 'win' ? 'satinWin' : o.name === 'kitchen' ? 'satinKit' : 'satin') : '';
+    const kind = /^furn[23]?$/.test(o.name) ? 'gloss' : /^floor[2345]$/.test(o.name) ? 'floor' : /^k?floor$/.test(o.name) ? 'floor1' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : /^win2?$/.test(o.name) ? 'satinWin' : o.name === 'kitchen' ? 'satinKit' : 'satin') : '';
     o.material = bakedMaterial(map, kind, o.name === 'floor2' ? floorNormal : null, !map);
     if (refl[kind]) refl[kind].meshes.push(o);
     if (/^(terrace|deck|deck_seam)$/.test(o.name)) {
@@ -874,7 +926,8 @@ resize();
 
 setView('1f');
 const blindClock = new THREE.Clock();
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop(now => {
+  if (status.hidden) keepSmooth(now); else { frames = 0; slowSince = now; }
   if (keyboardMove()) markView('');
   moveBlind(Math.min(blindClock.getDelta(), 0.05));
   controls.update();
