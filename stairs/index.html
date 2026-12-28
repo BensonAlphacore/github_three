@@ -95,8 +95,9 @@
   .mover b { font-weight: 600; margin-right: 4px; white-space: nowrap; }
   .mover button, .mini button { border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
   .mover button:hover, .mini button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-  .mini { display: flex; gap: 6px; margin-top: 6px; }
+  .mini { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .mini button { font-size: 12px; padding: 5px 9px; }
+  .mini button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
   @media (pointer: coarse) { .mover { bottom: calc(166px + env(safe-area-inset-bottom, 0px)); } .mover button { padding: 10px 11px; } }
 
   /* 鍵盤操作說明：開場浮在畫面下方的半透明鍵帽 */
@@ -255,6 +256,7 @@
       <button data-move="1" type="button" aria-pressed="false">開</button>
     </div>
     <div class="mini" id="move-more" hidden>
+      <button id="move-snap" type="button" aria-pressed="true">磁吸：開</button>
       <button id="move-reset" type="button">全部放回原位</button>
       <button id="move-copy" type="button">複製擺法</button>
     </div>
@@ -1106,6 +1108,88 @@ function nearest(it, x, z, deg, y, far) {
   }
   return null;
 }
+// 磁吸：靠近牆、固定櫃子、別件家具就貼齊或對齊；回傳吸過的位置和要畫的參考線
+let snapOn = true;
+try { snapOn = localStorage.getItem('stairs-snap') !== '0'; } catch (e) { /* 預設開 */ }
+const SNAP = { wall: matchMedia('(pointer: coarse)').matches ? 0.20 : 0.15, side: 0.12, line: 0.06 };
+function extent(it, x, z, deg) {               // 轉過以後在 x、z 兩個方向佔到哪裡
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), b = it.box, X = [], Z = [];
+  for (const lx of [b[0], b[1]]) for (const lz of [b[2], b[3]]) { X.push(x + lx * c + lz * s); Z.push(z - lx * s + lz * c); }
+  return [[Math.min(...X), Math.max(...X)], [Math.min(...Z), Math.max(...Z)]];
+}
+function snap(it, x, z, deg, y, wide) {
+  const E = extent(it, x, z, deg), at = [x, z], lines = [], notes = [];
+  const rooms = it.small ? BAR : ROOMS[y], fixed = it.small ? [] : FIXED[y];
+  for (const k of [0, 1]) {
+    const [lo, hi] = E[k], [olo, ohi] = E[1 - k], mid = (lo + hi) / 2;
+    let best = null;
+    // d＝要移多少、line＝參考線在哪、from/to＝線的兩頭；分數小的優先：先貼牆、再貼家具，都沒有才對齊
+    const tryIt = (d, limit, bias, line, from, to, note) => {
+      if (Math.abs(d) > limit) return;
+      const score = Math.abs(d) + bias;
+      if (!best || score < best.score) best = { d, score, line, from, to, note };
+    };
+    const near = (q, gap) => Math.min(ohi, q[3 - 2 * k]) - Math.max(olo, q[2 - 2 * k]) > -gap;
+    const open = (v, w) => k ? inRect(rooms, w, v) : inRect(rooms, v, w);
+    const wall = SNAP.wall + (wide || 0);
+    for (const q of rooms) {
+      if (!near(q, 0)) continue;
+      const w = Math.min(Math.max((olo + ohi) / 2, q[2 - 2 * k] + 0.01), q[3 - 2 * k] - 0.01), a = q[2 * k], b = q[2 * k + 1];
+      if (!open(a - 0.03, w)) tryIt(a - lo, wall, 0, a, olo, ohi, it.small ? '貼邊' : '貼牆');            // 旁邊接著另一塊地板的就不是牆
+      if (!open(b + 0.03, w)) tryIt(b - hi, wall, 0, b, olo, ohi, it.small ? '貼邊' : '貼牆');
+    }
+    for (const q of fixed) {
+      if (!near(q, 0)) continue;
+      tryIt(q[2 * k + 1] - lo, wall, 0.005, q[2 * k + 1], olo, ohi, '貼櫃子');
+      tryIt(q[2 * k] - hi, wall, 0.005, q[2 * k], olo, ohi, '貼櫃子');
+    }
+    for (const o of items.values()) {
+      if (o === it || o.small !== it.small || o.y !== it.y && !it.small) continue;
+      const O = extent(o, o.x, o.z, o.deg), [a, b] = O[k], [c, d] = O[1 - k], gap = Math.max(olo, c) - Math.min(ohi, d), from = Math.min(olo, c), to = Math.max(ohi, d);
+      if (gap < 0.02) {                          // 並排：邊對邊
+        tryIt(b - lo, SNAP.side, 0.2, b, from, to, '貼' + o.name);
+        tryIt(a - hi, SNAP.side, 0.2, a, from, to, '貼' + o.name);
+      }
+      if (gap < 1.2) {                           // 前後左右不遠：對齊邊、對齊中線
+        tryIt(a - lo, SNAP.line, 0.5, a, from, to, '對齊' + o.name);
+        tryIt(b - hi, SNAP.line, 0.5, b, from, to, '對齊' + o.name);
+        tryIt((a + b) / 2 - mid, SNAP.line, 0.5, (a + b) / 2, from, to, '對齊' + o.name + '中線');
+      }
+    }
+    if (best) { at[k] += best.d; lines.push([k, best]); if (!notes.includes(best.note)) notes.push(best.note); }
+  }
+  return { x: at[0], z: at[1], lines, note: notes.join('、') };
+}
+const guides = [0, 1].map(() => {
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xff7a1f, depthTest: false, transparent: true, opacity: 0.9 }));
+  g.rotation.x = -Math.PI / 2; g.renderOrder = 10; g.visible = false;
+  scene.add(g);
+  return g;
+});
+function showGuides(it, s) {
+  guides.forEach((g, i) => {
+    const l = s && s.lines[i];
+    g.visible = !!l;
+    if (!l) return;
+    const [k, q] = l, len = q.to - q.from + 0.5, c = (q.from + q.to) / 2, thin = it.small ? 0.004 : 0.014;
+    g.position.set(k ? c : q.line, it.group.position.y + 0.012, k ? q.line : c);
+    g.scale.set(k ? len : thin, k ? thin : len, 1);
+  });
+  moverName.textContent = it.name + (s && s.note ? '・' + s.note : '');
+}
+// 先吸、放得下就用吸的位置，放不下再找旁邊
+function settle(it, x, z, deg, y, far, free, wide) {
+  if (snapOn && !free) {
+    const s = snap(it, x, z, deg, y, wide);
+    if (fits(it, s.x, s.z, deg, y)) return { at: [s.x, s.z], s };
+    const q = nearest(it, x, z, deg, y, far);
+    if (!q) return null;
+    const t = snap(it, ...q, deg, y, wide);      // 指到牆外時：先推回屋裡，再貼齊
+    return fits(it, t.x, t.z, deg, y) ? { at: [t.x, t.z], s: t } : { at: q, s: null };
+  }
+  const q = nearest(it, x, z, deg, y, far);
+  return q && { at: q, s: null };
+}
 function setItem(it, x, z, deg, y) {
   it.x = x; it.z = z; it.deg = ((deg % 360) + 360) % 360; it.y = y;
   it.group.position.set(x, it.small ? it.at[1] : y, z);
@@ -1203,6 +1287,15 @@ function pick(it) {
   moverTools.hidden = !it;
   moverTools.querySelector('[data-mv="here"]').hidden = !!it && it.small;      // 吧檯上的小家電只在吧檯上移動
 }
+const snapBtn = document.getElementById('move-snap');
+function setSnap(on) {
+  snapOn = on;
+  snapBtn.textContent = on ? '磁吸：開' : '磁吸：關';
+  snapBtn.setAttribute('aria-pressed', String(on));
+  try { localStorage.setItem('stairs-snap', on ? '1' : '0'); } catch (e) { /* 記不住也沒關係 */ }
+}
+snapBtn.addEventListener('click', () => { setSnap(!snapOn); snapBtn.blur(); });
+setSnap(snapOn);
 function setMove(on) {
   if (on && !items.size) return;
   moveMode = on;
@@ -1224,13 +1317,18 @@ moverTools.addEventListener('click', e => {
     const g = groundBelow(), y = g === null ? null : Math.abs(g) < 0.02 ? 0 : Math.abs(g - 2.957) < 0.02 ? 2.957 : null;
     if (y === null) { moverName.textContent = it.name + '：請先站到一樓或二樓地板上'; return; }
     const f = controls.target.clone().sub(camera.position).setY(0).normalize(), d = 0.7 + Math.max(it.box[1] - it.box[0], it.box[3] - it.box[2]) / 2;
-    const q = nearest(it, camera.position.x + f.x * d, camera.position.z + f.z * d, it.deg, y, 1.6);
+    const q = settle(it, camera.position.x + f.x * d, camera.position.z + f.z * d, it.deg, y, 1.6);
     if (!q) { moverName.textContent = it.name + '：這裡放不下'; return; }
-    setItem(it, ...q, it.deg, y);
+    setItem(it, ...q.at, it.deg, y);
   } else {
-    const deg = it.deg - (+k), q = nearest(it, it.x, it.z, deg, it.y, 0.9);
+    const deg = k === '90' ? Math.round((it.deg - 90) / 90) * 90 : it.deg - (+k);
+    // 繞家具的中心轉；本來靠牆的，轉完還是靠牆
+    const E = extent(it, it.x, it.z, it.deg), F = extent(it, it.x, it.z, deg), mid = v => (v[0] + v[1]) / 2, size = v => v[1] - v[0];
+    const now = snap(it, it.x, it.z, it.deg, it.y), touching = now.lines.some(([a, q]) => /貼(牆|櫃子|邊)/.test(q.note) && Math.abs(q.d) < 0.03);
+    const wide = touching && deg % 90 === 0 ? Math.max(Math.abs(size(E[0]) - size(F[0])), Math.abs(size(E[1]) - size(F[1]))) / 2 : 0;
+    const q = settle(it, it.x + mid(E[0]) - mid(F[0]), it.z + mid(E[1]) - mid(F[1]), deg, it.y, 0.9, false, wide);
     if (!q) { moverName.textContent = it.name + '：這裡轉不過去'; return; }
-    setItem(it, ...q, deg, it.y);
+    setItem(it, ...q.at, deg, it.y);
   }
   moverName.textContent = it.name;
   commit();
@@ -1261,12 +1359,13 @@ addEventListener('pointermove', e => {
   drag.on = true;
   aimAt(e);
   if (!pickRay.ray.intersectPlane(dragPlane, dragAt) || dragAt.distanceTo(camera.position) > 9) return;
-  const it = drag.it, q = nearest(it, dragAt.x + drag.dx, dragAt.z + drag.dz, it.deg, it.y, 0.6);
-  if (q) { setItem(it, ...q, it.deg, it.y); if (!moved) commit(); }
+  const it = drag.it, q = settle(it, dragAt.x + drag.dx, dragAt.z + drag.dz, it.deg, it.y, 0.6, e.altKey);
+  if (q) { setItem(it, ...q.at, it.deg, it.y); showGuides(it, q.s); if (!moved) commit(); }
 }, true);
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => {
   if (!drag || e.pointerId !== drag.id) return;
   if (drag.on) commit();
+  guides.forEach(g => { g.visible = false; });
   drag = null;
   downAt = null;
   e.stopPropagation();
