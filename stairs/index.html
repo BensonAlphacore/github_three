@@ -186,6 +186,8 @@
     <button data-v="bar" type="button" aria-pressed="false">吧檯</button>
     <button data-v="cab" type="button" aria-pressed="false">大櫃</button>
     <button data-v="sit" type="button" aria-pressed="false">桌椅</button>
+    <button data-v="ice" type="button" aria-pressed="false">冰箱</button>
+    <button data-v="cof" type="button" aria-pressed="false">咖啡機</button>
     <button data-v="1f" type="button" aria-pressed="true">樓梯口</button>
     <button data-v="mid" type="button" aria-pressed="false">樓梯間</button>
     <button data-v="2f" type="button" aria-pressed="false">二樓口</button>
@@ -325,6 +327,9 @@ solids.push(
   { box: [1.12, 2.2, 6.05, 7.53], y0: 0, y1: 0.05 },            // 餐桌
   { box: [2.0, 2.5, 6.05, 7.53], y0: 0, y1: 0.05 },             // 長板凳
   { box: [1.3, 2.02, 5.5, 6.25], y0: 0, y1: 0.05 },             // 單椅
+  { box: [0.2, 1.17, 8.42, 9.4], y0: 0, y1: 0.05 },             // 黑冰箱（廚房門外右手邊）
+  { box: [0.2, 1.12, 9.5, 10.4], y0: 0, y1: 0.05 },             // 銀冰箱（進廚房右手邊）
+  { x: 0.66, z: 3.62, r: 0.36, y0: 0, y1: 0.05 },               // 電風扇
   { x: 1.70, z: 7.69, r: 0.32, y0: 0, y1: 0.05 },               // 圓凳
   { box: [0.2, 2.0, 1.6, 2.71], y0: 0, y1: 0.05 },              // 按摩椅
   { box: [2.0, 2.77, 4.5, 5.22], y0: 2.957, y1: 3.007 }         // 二樓廁所旁的小桌
@@ -333,6 +338,8 @@ solids.push(
 const VIEWS = {   // 站的位置（腳底）、看的方向
   door: { at: [2.5, 0, 5.3], to: [2.55, 1.25, 0.3] },
   cab: { at: [4.3, 0, 7.1], to: [6.7, 1.1, 8.5] },
+  ice: { at: [2.35, 0, 7.75], to: [0.9, 1.0, 9.15] },
+  cof: { at: [4.15, 0, 7.75], to: [4.2, 1.1, 9.2] },
   sit: { at: [3.3, 0, 3.9], to: [1.2, 0.65, 6.3] },
   bar: { at: [2.85, 0, 5.8], to: [3.5, 1.15, 9.3] },
   big: { at: [0.9, 2.957, 3.6], to: [2.9, 4.25, 0.3] },
@@ -384,13 +391,36 @@ const LAMP = 0xfffdf8;
 const refl = {
   floor: { axis: 1, at: 2.957, size: 768, spread: 0.13 },
   floor1: { axis: 1, at: 0, size: 768, spread: 0.17 },
-  door: { axis: 0, at: 2.02, size: 384, spread: 0.2 }
+  door: { axis: 0, at: 2.02, size: 384, spread: 0.2 },
+  glass: { axis: 0, at: 1.0225, size: 1024, spread: 0.004 }       // 黑冰箱的鏡面玻璃
 };
 for (const r of Object.values(refl)) {
   r.rt = new THREE.WebGLRenderTarget(r.size, r.size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   r.cam = new THREE.PerspectiveCamera();
   r.mat = { value: new THREE.Matrix4() };
   r.meshes = [];
+}
+// 金屬要反射的四周：模型載入後各拍一次（吧檯前、廚房裡）
+const cubes = {};
+for (const [k, at] of Object.entries({ chrome: [4.1, 1.2, 8.1], steel: [1.9, 1.1, 10.3] })) {
+  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const cam = new THREE.CubeCamera(0.05, 20, rt);
+  cam.position.set(...at);
+  cubes[k] = { rt, cam };
+}
+const metalMeshes = [];
+function shootCubes() {
+  const hide = [...outsideOnly, ...terraceMeshes, ...metalMeshes, sky], was = hide.map(o => o.visible), bg = scene.background;
+  hide.forEach(o => { o.visible = false; });
+  scene.background = null;
+  renderer.setClearColor(0xd9d9d6, 1);
+  pass.on.value = 1;                             // 燈照實際亮度算，反射裡才會亮
+  pass.axis.value.set(0, 1, 0);
+  pass.at.value = -10;
+  for (const c of Object.values(cubes)) { scene.add(c.cam); c.cam.update(renderer, scene); scene.remove(c.cam); }
+  pass.on.value = 0;
+  scene.background = bg;
+  hide.forEach((o, i) => { o.visible = was[i]; });
 }
 const seenOut = { value: 0 };                  // 人在露台上時是 1：窗框從外面看不要那麼白
 const pass = { on: { value: 0 }, axis: { value: new THREE.Vector3() }, at: { value: 0 } };
@@ -420,15 +450,36 @@ function bakedMaterial(map, kind, normalMap, lamp) {
           }
           return c / w;
         }`;
-      const v = kind !== 'door' ? 'vec3(0.0, 1.0, 0.0)' : 'vec3(1.0, 0.0, 0.0)';
-      body = (kind !== 'door' ? 'if (uPass < 0.5 && abs(vW.y - ' + r.at.toFixed(3) + ') < 0.004) {' : 'if (uPass < 0.5 && abs(vW.x - 2.02) < 0.002) {') + `
+      const v = r.axis ? 'vec3(0.0, 1.0, 0.0)' : 'vec3(1.0, 0.0, 0.0)';
+      body = `if (uPass < 0.5 && abs(vW.${r.axis ? 'y' : 'x'} - ${r.at.toFixed(4)}) < ${r.axis ? '0.004' : '0.002'}) {` + `
           vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; vec3 n = ${v}, tilt = vec3(0.0); float gloss = 1.0;
           ${normalMap ? 'vec3 t = texture2D(uN, vMapUv).xyz; tilt = vec3((t.x - 0.5) / 3.0, 0.0, -(t.y - 0.5) / 3.0); gloss = clamp(1.25 - 3.0 * length(t.xy - 0.5), 0.55, 1.15);' : ''}
           float cosv = clamp(dot(n, V), 0.0, 1.0);
-          float F = (${kind === 'floor1' ? '0.035 + 0.30' : '0.04 + 0.42'} * pow(1.0 - cosv, 5.0)) * gloss;
+          float F = (${kind === 'glass' ? '0.34 + 0.5' : kind === 'floor1' ? '0.035 + 0.30' : '0.04 + 0.42'} * pow(1.0 - cosv, 5.0)) * gloss;
           if (cosv > 0.01) gl_FragColor.rgb = min(gl_FragColor.rgb * (1.0 - F) + reflAt(vW, tilt, dist) * F, vec3(1.0));
         }
         ` + body;
+    }
+    if (kind === 'chrome' || kind === 'steel') {      // 鍍鉻、不鏽鋼：反射用開場時在旁邊拍的一圈全景
+      sh.uniforms.uCube = { value: cubes[kind].rt.texture };
+      sh.vertexShader = sh.vertexShader.replace('varying vec3 vW;', 'varying vec3 vW; varying vec3 vGN;').replace('vW = (', 'vGN = mat3(modelMatrix) * normal; vW = (');
+      head += '\nvarying vec3 vGN; uniform samplerCube uCube;';
+      body = `if (uPass < 0.5) {
+          vec3 V = normalize(cameraPosition - vW), n = normalize(vGN);
+          if (dot(n, V) < 0.0) n = -n;
+          vec3 R = reflect(-V, n), base = gl_FragColor.rgb;
+          float brushed = ${kind === 'steel' ? '1.0' : '0.0'}, open = smoothstep(0.02, 0.40, dot(base, vec3(0.333)));
+          vec3 e = vec3(0.0);
+          for (int i = -2; i <= 2; i++) e += min(textureLod(uCube, normalize(R + brushed * vec3(0.0, 0.16 * float(i), 0.0)), ${kind === 'steel' ? '3.6' : '0.6'}).rgb, vec3(4.0)) * 0.2;
+          float F = mix(0.72, 0.50, brushed) + 0.2 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+          gl_FragColor.rgb = min(base * mix(0.22, 0.48, brushed) + e * F * mix(0.25, 1.0, open), vec3(1.0));
+        }
+        ` + body;
+    }
+    if (kind === 'wire') {                       // 電風扇的網線太細，不烘光，直接給白色
+      sh.vertexShader = sh.vertexShader.replace('varying vec3 vW;', 'varying vec3 vW; varying float vUp;').replace('vW = (', 'vUp = normal.y; vW = (');
+      head += '\nvarying float vUp;';
+      body = 'gl_FragColor.rgb = vec3(0.60, 0.61, 0.61) * (0.8 + 0.35 * vUp); ' + body;
     }
     if (kind === 'gloss') {                      // 家具的漆面、黑皮：用平滑的法線反射天花板燈和白牆
       sh.vertexShader = sh.vertexShader.replace('varying vec3 vW;', 'varying vec3 vW; varying vec3 vGN;').replace('vW = (', 'vGN = mat3(modelMatrix) * normal; vW = (');
@@ -481,7 +532,7 @@ function renderReflections() {
   renderer.setClearColor(0xd9d9d6, 1);
   for (const [k, r] of Object.entries(refl)) {
     if (!r.meshes.length || p.getComponent(r.axis) <= r.at) continue;
-    if (k === 'floor1' ? p.y > 4.2 : !up) continue;      // 二樓的反光只在二樓畫；一樓的到樓梯平台為止
+    if (k === 'glass' ? p.y > 3 || p.z < 1.8 : k === 'floor1' ? p.y > 4.2 : !up) continue;      // 二樓的反光只在二樓畫；一樓的到樓梯平台為止
     if (k === 'door' && (p.x > 5.3 || p.z < 4.2 || p.z > 6.1)) continue;
     const s = [1, 1, 1], o = [0, 0, 0];
     s[r.axis] = -1; o[r.axis] = 2 * r.at;
@@ -763,8 +814,9 @@ new GLTFLoader().load('stairs.glb', gltf => {
     if (!o.isMesh) return;
     const map = o.material.emissiveMap;
     if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = aniso; }
-    const kind = /^furn[23]?$/.test(o.name) ? 'gloss' : /^floor[2345]$/.test(o.name) ? 'floor' : /^k?floor$/.test(o.name) ? 'floor1' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : /^win2?$/.test(o.name) ? 'satinWin' : o.name === 'kitchen' ? 'satinKit' : 'satin') : '';
-    o.material = bakedMaterial(map, kind, o.name === 'floor2' ? floorNormal : null, !map);
+    const kind = /^(chrome|steel|wire)$/.test(o.name) ? o.name : /^furn[234]?$/.test(o.name) ? 'gloss' : /^floor[2345]$/.test(o.name) ? 'floor' : /^k?floor$/.test(o.name) ? 'floor1' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : /^win2?$/.test(o.name) ? 'satinWin' : o.name === 'kitchen' ? 'satinKit' : 'satin') : '';
+    o.material = bakedMaterial(map, kind, o.name === 'floor2' ? floorNormal : null, !map && kind !== 'wire');
+    if (cubes[kind]) metalMeshes.push(o);
     if (refl[kind]) refl[kind].meshes.push(o);
     if (/^(terrace|deck|deck_seam)$/.test(o.name)) {
       o.material.stencilWrite = true;
@@ -776,6 +828,17 @@ new GLTFLoader().load('stairs.glb', gltf => {
     }
   });
   scene.add(gltf.scene);
+  // 黑冰箱的六片鏡面玻璃（位置照 appliances.py：左右從南到北、上下）
+  const paneMat = bakedMaterial(null, 'glass', null, false);
+  paneMat.color.set(0x0b0c0e);
+  for (const [a, b, y0, y1] of [[0.040, 0.710, 0.047, 0.313], [0.040, 0.710, 0.337, 0.638], [0.040, 0.28475, 0.662, 0.833], [0.29275, 0.710, 0.662, 0.833], [0.040, 0.28475, 0.857, 1.798], [0.29275, 0.710, 0.857, 1.798]]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - y0), paneMat);
+    m.rotation.y = Math.PI / 2;
+    m.position.set(1.0225, (y0 + y1) / 2, 9.315 - (a + b) / 2);
+    scene.add(m);
+    refl.glass.meshes.push(m);
+  }
+  requestAnimationFrame(() => { scene.updateMatrixWorld(); shootCubes(); });
   rugMesh = gltf.scene.getObjectByName('rug');
   setRug(rugNow);
   status.hidden = true;
