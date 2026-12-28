@@ -710,9 +710,9 @@ const LOOK = `
 function glassMaterial(frosted, dim) {
   const m = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, depthWrite: frosted,        // 花玻璃擋住後面；透明的不寫深度，陽台才畫得出來
-    uniforms: { ...passUniforms, uMap: { value: outsideTex }, uFrost: { value: frosted ? 1 : 0 }, uDim: dim || { value: 1 } },
+    uniforms: { ...passUniforms, uMap: { value: outsideTex }, uFrost: { value: frosted ? 1 : 0 }, uDim: dim || { value: 1 }, uSlat: { value: dim ? 1 : 0 } },
     vertexShader: 'varying vec3 vW; varying vec3 vN; void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
-    fragmentShader: PASS_HEAD + `varying vec3 vN; uniform sampler2D uMap; uniform float uFrost; uniform float uDim;
+    fragmentShader: PASS_HEAD + `varying vec3 vN; uniform sampler2D uMap; uniform float uFrost; uniform float uDim; uniform float uSlat;
 ` + LOOK + `
       void main() {
         vec3 V = normalize(vW - cameraPosition);
@@ -733,7 +733,17 @@ function glassMaterial(frosted, dim) {
           col = mix(look(bent, 5.0), look(V, 7.0), 0.35) * 0.9 + 0.08;
           col *= 1.0 + fade * (0.16 - 0.5 * near);
         }
-        col = mix(col, vec3(0.5, 0.5, 0.49), 0.05 + 0.75 * pow(1.0 - c, 5.0)) * uDim;
+        if (uSlat > 0.5) {
+          // 二樓廁所是兩層窗，外面那層是百葉窗（使用者 12-29）：葉片在玻璃外 9 公分、一片 12.5 公分，隔著花玻璃是一條一條糊的橫紋
+          vec2 g = vec2(vW.z, vW.y) * 95.0;
+          float wob = (noise2(g) - 0.5) * 0.009 * (1.0 - smoothstep(0.35, 1.3, fwidth(g.y)));
+          float t = fract((vW.y + V.y / max(abs(V.x), 0.25) * 0.09 + wob) / 0.125);
+          float slat = smoothstep(0.0, 0.38, t) * (1.0 - smoothstep(0.58, 1.0, t));      // 1＝葉片、0＝兩片中間的縫
+          float grain = 0.93 + 0.14 * noise2(g * 1.3);
+          vec3 day = mix(vec3(0.50, 0.53, 0.52), vec3(0.28, 0.30, 0.28), slat), night = mix(vec3(0.030, 0.036, 0.032), vec3(0.085, 0.092, 0.076), slat);
+          col = mix(night, day, step(0.5, uDim)) * grain;
+          col = mix(col, vec3(0.5, 0.5, 0.49) * uDim, 0.75 * pow(1.0 - c, 5.0));
+        } else col = mix(col, vec3(0.5, 0.5, 0.49), 0.05 + 0.75 * pow(1.0 - c, 5.0)) * uDim;
         gl_FragColor = vec4(col, 1.0);
         ` + PASS_TAIL + ' }'
   });
