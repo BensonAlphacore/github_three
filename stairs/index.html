@@ -237,11 +237,24 @@ if (matchMedia('(pointer: coarse)').matches) {
   document.getElementById('hint').textContent = '單指轉視角、雙指縮放與平移，上面三個按鈕可以換位置。';
 }
 
+// 手機、平板用貼圖縮小的模型（原尺寸要 2GB 記憶體，手機瀏覽器會強制重新載入）。
+// 畫面開著的時候留一個記號，正常離開會清掉；開頁時記號還在＝上次是掛掉的，這次再省一點：不畫即時反光、解析度降低
+const RUN = 'stairs-running';
+let crashed = false;
+try {
+  crashed = sessionStorage.getItem(RUN) === '1' || sessionStorage.getItem('stairs-safe') === '1';
+  if (crashed) sessionStorage.setItem('stairs-safe', '1');
+  const mark = () => { try { sessionStorage.setItem(RUN, document.hidden ? '0' : '1'); } catch (e) {} };
+  mark();
+  document.addEventListener('visibilitychange', mark);
+  addEventListener('pagehide', () => { try { sessionStorage.setItem(RUN, '0'); } catch (e) {} });
+} catch (e) { /* 讀不到就當正常 */ }
+const lite = crashed || matchMedia('(pointer: coarse)').matches;
 const stage = document.getElementById('stage');
 const status = document.getElementById('status');
 const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
 // 一般螢幕也用兩倍解析度畫再縮小，邊緣和細線才不會有鋸齒；跑不動（每秒不到 40 格）就一級一級降
-const sharp = matchMedia('(pointer: coarse)').matches ? [Math.min(devicePixelRatio, 2)] : [Math.max(devicePixelRatio, 2), 1.5, 1].filter((q, i) => !i || q >= Math.min(devicePixelRatio, 1));
+const sharp = crashed ? [1] : lite ? [Math.min(devicePixelRatio, 2), 1.5, 1] : [Math.max(devicePixelRatio, 2), 1.5, 1].filter((q, i) => !i || q >= Math.min(devicePixelRatio, 1));
 let sharpAt = 0, slowSince = 0, frames = 0;
 renderer.setPixelRatio(sharp[0]);
 function keepSmooth(now) {
@@ -395,6 +408,7 @@ const refl = {
   glass: { axis: 0, at: 1.0225, size: 1024, spread: 0.004 }       // 黑冰箱的鏡面玻璃
 };
 for (const r of Object.values(refl)) {
+  if (lite) r.size = Math.min(r.size, 512);
   r.rt = new THREE.WebGLRenderTarget(r.size, r.size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   r.cam = new THREE.PerspectiveCamera();
   r.mat = { value: new THREE.Matrix4() };
@@ -403,7 +417,7 @@ for (const r of Object.values(refl)) {
 // 金屬要反射的四周：模型載入後各拍一次（吧檯前、廚房裡）
 const cubes = {};
 for (const [k, at] of Object.entries({ chrome: [4.1, 1.2, 8.1], steel: [1.9, 1.1, 10.3] })) {
-  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const rt = new THREE.WebGLCubeRenderTarget(lite ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cam = new THREE.CubeCamera(0.05, 20, rt);
   cam.position.set(...at);
   cubes[k] = { rt, cam };
@@ -532,7 +546,8 @@ function renderReflections() {
   renderer.setClearColor(0xd9d9d6, 1);
   for (const [k, r] of Object.entries(refl)) {
     if (!r.meshes.length || p.getComponent(r.axis) <= r.at) continue;
-    if (k === 'glass' ? p.y > 3 || p.z < 1.8 : k === 'floor1' ? p.y > 4.2 : !up) continue;      // 二樓的反光只在二樓畫；一樓的到樓梯平台為止
+    if (crashed) continue;
+    if (k === 'glass' ? p.y > 3 || p.z < (lite ? 5 : 1.8) : k === 'floor1' ? p.y > 4.2 : !up) continue;      // 二樓的反光只在二樓畫；一樓的到樓梯平台為止
     if (k === 'door' && (p.x > 5.3 || p.z < 4.2 || p.z > 6.1)) continue;
     const s = [1, 1, 1], o = [0, 0, 0];
     s[r.axis] = -1; o[r.axis] = 2 * r.at;
@@ -808,13 +823,20 @@ renderer.domElement.addEventListener('pointermove', e => { if (!e.buttons) rende
 
 const floorNormal = new THREE.TextureLoader().load('floor2_n.png');
 floorNormal.flipY = false;
-new GLTFLoader().load('stairs.glb', gltf => {
+new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
+  const sent = new Set();
   const aniso = renderer.capabilities.getMaxAnisotropy();
   gltf.scene.traverse(o => {
     if (!o.isMesh) return;
     const map = o.material.emissiveMap;
-    if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = aniso; }
-    const kind = /^(chrome|steel|wire)$/.test(o.name) ? o.name : /^furn[234]?$/.test(o.name) ? 'gloss' : /^floor[2345]$/.test(o.name) ? 'floor' : /^k?floor$/.test(o.name) ? 'floor1' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : /^win2?$/.test(o.name) ? 'satinWin' : o.name === 'kitchen' ? 'satinKit' : 'satin') : '';
+    if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = lite ? Math.min(aniso, 4) : aniso; }
+    if (map && !sent.has(map)) {                 // 一張一張送進顯示卡，送完就把解壓的原圖丟掉
+      sent.add(map);
+      renderer.initTexture(map);
+      if (map.image && map.image.close) map.image.close();
+    }
+    let kind = /^(chrome|steel|wire)$/.test(o.name) ? o.name : /^furn[234]?$/.test(o.name) ? 'gloss' : /^floor[2345]$/.test(o.name) ? 'floor' : /^k?floor$/.test(o.name) ? 'floor1' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : /^win2?$/.test(o.name) ? 'satinWin' : o.name === 'kitchen' ? 'satinKit' : 'satin') : '';
+    if (crashed && refl[kind]) kind = '';          // 保險模式不畫即時反光
     o.material = bakedMaterial(map, kind, o.name === 'floor2' ? floorNormal : null, !map && kind !== 'wire');
     if (cubes[kind]) metalMeshes.push(o);
     if (refl[kind]) refl[kind].meshes.push(o);
