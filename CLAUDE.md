@@ -108,6 +108,7 @@ house-2f/       一頁一個子資料夾：index.html＋它要用的檔案（glb
 - `kaohsiung-station`、`grand-hyatt-lobby`、`living-room`：都已照這份規範做完，包含 T／G 抬頭低頭和視線高度滑桿。
 - `stairs`：已照規範做完。差異：視線高度上限是 1.9 m（平台天花板只有 2.06 m）；可踩的面和擋人的範圍是另外寫的隱形平面，改了模型尺寸要一起改。模型來源是 `~/Documents/sketchup/house/render/stair_real/`（`scene.py` 建場景、`bake.sh <輸出資料夾>` 烘光並輸出 `stairs.glb`、四張地墊貼圖 `rug_0~3.jpg`、地板反光用的 `floor2_n.png`，約 11 分鐘；一樓客廳和二樓大房間、中房間在 `rooms.py`，東後房在 `room_east.py`，大房間的窗簾、燈、配電箱、插座在 `room_big.py`，廚房在 `room_kitchen.py`，露台在 `terrace.py`，家具在 `furniture.py`、家電在 `appliances.py`；只重烘一部分用 `LISTS`，見 `bake.sh`；二樓地板和廁所門的反光是網頁即時算的，寫在 `index.html` 的 `refl`；窗外景（`street.jpg`，使用者自己拍的對面街景，12-28 同意公開，由 `tools/street.py` 產生）、陽台欄杆（`terrace.bin`）、可動的百葉窗也都寫在 `index.html`，窗的位置在那裡另有一份清單，改了模型的窗要一起改；`export_skp.sh` 從 透天.skp 讀二樓格局）。
 - `stairs` 的觸控走動（12-28）：兩個圓盤，左下走路（`push`）、右下轉視角（`gaze`），🛑 只在觸控裝置出現；走路規則跟鍵盤共用 `keyboardMove`；其他頁還沒有，要加就照這頁。
+- `stairs` 的家具（12-28）：可顯示／隱藏、可拖曳搬動、冷凍櫃門可開；多了 `items.json`、`items.png`、`empty/`（空屋光線，第一次隱藏或搬動才下載）。做法和重烘步驟看 `~/Documents/sketchup/house/CLAUDE.md`。
 - `stairs` 的手機版：手機、平板（觸控裝置）載入 `stairs_m.glb`（貼圖縮小，顯示記憶體約 300MB；原版要 2GB，手機瀏覽器會自己重新載入再掛掉）。由 `tools/lite.py` 從 `stairs.glb` 產生，更新模型時**兩個 glb 要一起換**。加新貼圖時注意手機版總量不要超過約 350MB。上次掛掉的話會自動進保險模式（一倍解析度、不畫即時反光）。
 - `house-2f`：還沒有對過這份規範，下次改到時補齊。
 - 已知沒做到的地方：車站手扶梯的扶手還沒放進 `solids`，走路會穿過去。

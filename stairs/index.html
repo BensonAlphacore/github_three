@@ -85,6 +85,20 @@
   .stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); pointer-events: none; }
   .stick svg { position: absolute; inset: 0; pointer-events: none; }
 
+  /* 搬家具：選到一件時浮在下面的工具列 */
+  .mover {
+    position: fixed; z-index: 7; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px 12px; border-radius: 12px;
+    background: var(--panel); color: var(--fg); border: 1px solid var(--line); font-size: 13px;
+  }
+  .mover span { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .mover b { font-weight: 600; margin-right: 4px; white-space: nowrap; }
+  .mover button, .mini button { border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+  .mover button:hover, .mini button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .mini { display: flex; gap: 6px; margin-top: 6px; }
+  .mini button { font-size: 12px; padding: 5px 9px; }
+  @media (pointer: coarse) { .mover { bottom: calc(166px + env(safe-area-inset-bottom, 0px)); } .mover button { padding: 10px 11px; } }
+
   /* 鍵盤操作說明：開場浮在畫面下方的半透明鍵帽 */
   .keyhint {
     position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 5;
@@ -190,6 +204,16 @@
   <svg viewBox="0 0 124 124" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"><path d="M55 16l7-7 7 7M55 108l7 7 7-7M16 55l-7 7 7 7M108 55l7 7-7 7"/></svg>
   <i></i>
 </div>
+<div class="mover" id="mover" hidden>
+  <b id="mover-name">點一件家具</b>
+  <span id="mover-tools" hidden>
+    <button data-mv="-15" type="button" aria-label="往左轉 15 度">↺ 15°</button>
+    <button data-mv="15" type="button" aria-label="往右轉 15 度">↻ 15°</button>
+    <button data-mv="90" type="button">轉 90°</button>
+    <button data-mv="here" type="button">搬到面前</button>
+    <button data-mv="home" type="button">放回原位</button>
+  </span>
+</div>
 <div class="panel" id="panel">
   <div class="head">
     <div>
@@ -215,6 +239,31 @@
     <button data-v="east" type="button" aria-pressed="false">東後房</button>
     <button data-v="deck" type="button" aria-pressed="false">露台</button>
     <button data-v="kit" type="button" aria-pressed="false">廚房</button>
+  </div>
+  <div>
+    <div class="lbl" id="furn-lbl">家具</div>
+    <div class="seg two" role="group" aria-labelledby="furn-lbl">
+      <button data-furn="1" type="button" aria-pressed="true">顯示</button>
+      <button data-furn="0" type="button" aria-pressed="false">隱藏</button>
+    </div>
+  </div>
+  <div>
+    <div class="lbl" id="move-lbl">移動家具（點住拖著走，位置會記在這台裝置）</div>
+    <div class="seg two" role="group" aria-labelledby="move-lbl">
+      <button data-move="0" type="button" aria-pressed="true">關</button>
+      <button data-move="1" type="button" aria-pressed="false">開</button>
+    </div>
+    <div class="mini" id="move-more" hidden>
+      <button id="move-reset" type="button">全部放回原位</button>
+      <button id="move-copy" type="button">複製擺法</button>
+    </div>
+  </div>
+  <div>
+    <div class="lbl" id="ice-lbl">銀色冷凍櫃的門（也可以直接點冰箱）</div>
+    <div class="seg two" role="group" aria-labelledby="ice-lbl">
+      <button data-ice="0" type="button" aria-pressed="true">關</button>
+      <button data-ice="1" type="button" aria-pressed="false">開</button>
+    </div>
   </div>
   <div>
     <div class="lbl" id="rug-lbl">地墊花色（50 × 80）</div>
@@ -336,7 +385,6 @@ step(2.92, 3.5, 5.87, 6.37, 2.957);           // 中房間門口
 step(0.45, 3.85, 6.37, 9.2, 2.957);           // 中房間
 step(0.95, 3.28, 9.2, 9.8, 2.957);
 step(0.45, 3.85, 9.8, 11.85, 2.957);
-solids.push({ box: [0.2, 1.02, 9.6, 11.08], y0: 2.957, y1: 3.007 });   // 中房間的木桌
 step(4.38, 4.95, 5.87, 6.4, 2.957);            // 東後房門口
 step(4.38, 6.84, 6.4, 9.2, 2.957);            // 東後房
 step(4.38, 6.62, 9.2, 11.58, 2.957);
@@ -351,27 +399,14 @@ for (const [x0, x1, z0, z1] of [[1.95, 3.34, 0.05, 0.275], [5.47, 6.38, 9.34, 9.
   m.position.set((x0 + x1) / 2, -0.003, (z0 + z1) / 2);
   scene.add(m);
 }
-// 家具（模型在 furniture.py，搬位置要一起改）：四周留 15 公分左右
-solids.push(
-  { box: [6.42, 7.1, 7.25, 9.35], y0: 0, y1: 0.05 },            // 一樓廁所門前的大櫃
-  { box: [0.2, 1.0, 5.65, 7.9], y0: 0, y1: 0.05 },              // 三張太師椅
-  { box: [1.12, 2.2, 6.05, 7.53], y0: 0, y1: 0.05 },            // 餐桌
-  { box: [2.0, 2.5, 6.05, 7.53], y0: 0, y1: 0.05 },             // 長板凳
-  { box: [1.3, 2.02, 5.5, 6.25], y0: 0, y1: 0.05 },             // 單椅
-  { box: [0.2, 1.17, 8.42, 9.4], y0: 0, y1: 0.05 },             // 黑冰箱（廚房門外右手邊）
-  { box: [0.2, 1.12, 9.5, 10.4], y0: 0, y1: 0.05 },             // 銀冰箱（進廚房右手邊）
-  { x: 0.66, z: 3.62, r: 0.36, y0: 0, y1: 0.05 },               // 電風扇
-  { x: 1.70, z: 7.69, r: 0.32, y0: 0, y1: 0.05 },               // 圓凳
-  { box: [0.2, 2.0, 1.6, 2.71], y0: 0, y1: 0.05 },              // 按摩椅
-  { box: [2.0, 2.77, 4.5, 5.22], y0: 2.957, y1: 3.007 }         // 二樓廁所旁的小桌
-);
+let furnOn = true, iceOpen = false;            // 家具顯示、冷凍櫃門開著
 
 const VIEWS = {   // 站的位置（腳底）、看的方向
   door: { at: [2.5, 0, 5.3], to: [2.55, 1.25, 0.3] },
   cab: { at: [4.3, 0, 7.1], to: [6.7, 1.1, 8.5] },
   ice: { at: [2.35, 0, 7.75], to: [0.9, 1.0, 9.15] },
   cof: { at: [4.15, 0, 7.75], to: [4.2, 1.1, 9.2] },
-  sit: { at: [3.3, 0, 3.9], to: [1.2, 0.65, 6.3] },
+  sit: { at: [3.4, 0, 4.3], to: [1.0, 0.7, 5.9] },
   bar: { at: [2.85, 0, 5.8], to: [3.5, 1.15, 9.3] },
   big: { at: [0.9, 2.957, 3.6], to: [2.9, 4.25, 0.3] },
   mid2: { at: [3.1, 2.957, 6.9], to: [1.5, 3.95, 12] },
@@ -492,8 +527,8 @@ function bakedMaterial(map, kind, normalMap, lamp) {
         }
         ` + body;
     }
-    if (kind === 'chrome' || kind === 'steel') {      // 鍍鉻、不鏽鋼：反射用開場時在旁邊拍的一圈全景
-      sh.uniforms.uCube = { value: cubes[kind].rt.texture };
+    if (kind === 'chrome' || kind === 'steel' || kind === 'pane') {      // pane：黑冰箱搬走以後的玻璃（鏡面只算原位那一面）      // 鍍鉻、不鏽鋼：反射用開場時在旁邊拍的一圈全景
+      sh.uniforms.uCube = { value: cubes[kind === 'steel' ? 'steel' : 'chrome'].rt.texture };
       sh.vertexShader = sh.vertexShader.replace('varying vec3 vW;', 'varying vec3 vW; varying vec3 vGN;').replace('vW = (', 'vGN = mat3(modelMatrix) * normal; vW = (');
       head += '\nvarying vec3 vGN; uniform samplerCube uCube;';
       body = `if (uPass < 0.5) {
@@ -564,7 +599,7 @@ function renderReflections() {
   renderer.setClearColor(0xd9d9d6, 1);
   for (const [k, r] of Object.entries(refl)) {
     if (!r.meshes.length || p.getComponent(r.axis) <= r.at) continue;
-    if (crashed) continue;
+    if (crashed || (k === 'glass' && (!furnOn || paneAway))) continue;
     if (k === 'glass' ? p.y > 3 || p.z < (lite ? 5 : 1.8) : k === 'floor1' ? p.y > 4.2 : !up) continue;      // 二樓的反光只在二樓畫；一樓的到樓梯平台為止
     if (k === 'door' && (p.x > 5.3 || p.z < 4.2 || p.z > 6.1)) continue;
     const s = [1, 1, 1], o = [0, 0, 0];
@@ -824,20 +859,288 @@ function moveBlind(dt) {
 }
 // 點一下窗簾就換下一種（拖曳轉頭不算）；人要在大房間裡
 const pickRay = new THREE.Raycaster(), pickAt = new THREE.Vector2();
-function blindUnder(e) {
-  if (camera.position.y < 3.2 || camera.position.z > 3.95) return false;
+function aimAt(e) {
   const r = renderer.domElement.getBoundingClientRect();
   pickAt.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
   pickRay.setFromCamera(pickAt, camera);
+}
+function blindUnder(e) {
+  if (camera.position.y < 3.2 || camera.position.z > 3.95) return false;
+  aimAt(e);
   return pickRay.intersectObject(blindHit, false).length > 0;
 }
 let downAt = null;
 renderer.domElement.addEventListener('pointerdown', e => { downAt = e.button === 0 ? [e.clientX, e.clientY] : null; });
 renderer.domElement.addEventListener('pointerup', e => {
-  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 || !blindUnder(e)) return;
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+  if (moveMode) return;
+  if (iceUnder(e)) { setIce(!iceOpen); return; }
+  if (!blindUnder(e)) return;
   setBlind({ open: 'up', up: 'down', down: 'open' }[blindNow]);
 });
-renderer.domElement.addEventListener('pointermove', e => { if (!e.buttons) renderer.domElement.style.cursor = blindUnder(e) ? 'pointer' : ''; });
+renderer.domElement.addEventListener('pointermove', e => { if (!e.buttons) renderer.domElement.style.cursor = moveMode ? (itemUnder(e) ? 'grab' : '') : blindUnder(e) || iceUnder(e) ? 'pointer' : ''; });
+
+// ---------- 家具顯示／隱藏：影子是烘在牆和地板上的，隱藏時整組換成空屋的光（第一次按才下載） ----------
+const itemMeshes = [], roomMeshes = [], lightSwap = [], ROOM_LIGHT = ['floor', 'kfloor', 'floor2', 'floor4', 'wall1', 'wall2', 'cab1', 'kitchen', 'hall'];
+const furnBtns = [...document.querySelectorAll('[data-furn]')];
+let bare = null;
+function loadBare() {
+  bare = bare || Promise.all(ROOM_LIGHT.map(async n => {
+    const t = await new THREE.TextureLoader().loadAsync(`empty/${n}${lite ? '_m' : ''}.jpg`);
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = lite ? 4 : renderer.capabilities.getMaxAnisotropy();
+    renderer.initTexture(t);
+    return [n, t];
+  })).then(Object.fromEntries).catch(e => { bare = null; throw e; });
+  return bare;
+}
+// 原位＋顯示：用連家具影子一起烘的光；隱藏或搬過：用空屋的光，搬過的話每件家具自己帶一塊影子
+let moved = false;
+async function refreshLight() {
+  for (const it of items.values()) it.group.visible = furnOn;
+  let maps = null;
+  if (!furnOn || moved) {
+    if (!bareReady) { status.textContent = '載入空屋光線…'; status.hidden = false; }
+    try { maps = await loadBare(); bareReady = true; } catch (e) { /* 下載失敗就維持原本的光 */ }
+    status.hidden = true;
+  }
+  const plain = maps && (!furnOn || moved);
+  lightSwap.forEach(l => { l.mat.map = plain ? maps[l.room] : l.full; });
+  for (const it of items.values()) it.shade.visible = !!plain && furnOn;
+}
+let bareReady = false;
+function setFurniture(on) {
+  furnOn = on;
+  furnBtns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.furn === '1') === on)));
+  if (!on) setMove(false);
+  refreshLight();
+}
+furnBtns.forEach(b => b.addEventListener('click', () => { if (items.size) setFurniture(b.dataset.furn === '1'); b.blur(); }));
+
+// ---------- 銀色冷凍櫃的門：繞左邊鉸鏈轉 ----------
+const icePivot = new THREE.Group(), ICE_OPEN = -112 * Math.PI / 180;
+icePivot.position.set(-0.060, 0, 0.2775);       // 相對冰箱的擺放點
+const iceHits = [[0.62, 1.86, 0.10], [0.70, 1.86, 0.62]].map(([, h, d], i) => new THREE.Mesh(new THREE.BoxGeometry(d, h, 0.6), hiddenMat));
+iceHits[0].position.set(0.02, 0.93, -0.28);
+icePivot.add(iceHits[0]);
+iceHits[1].position.set(-0.41, 0.93, 0);
+const iceBtns = [...document.querySelectorAll('[data-ice]')];
+function setIce(open) {
+  iceOpen = open;
+  iceBtns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.ice === '1') === open)));
+}
+iceBtns.forEach(b => b.addEventListener('click', () => { setIce(b.dataset.ice === '1'); b.blur(); }));
+function moveIce(dt) {
+  const to = iceOpen ? ICE_OPEN : 0, d = to - icePivot.rotation.y;
+  if (!d) return;
+  const s = calm ? Infinity : Math.max(0.25, Math.min(2.4, Math.abs(d) * 3.5)) * dt;      // 快到定位時放慢
+  icePivot.rotation.y = Math.abs(d) <= s ? to : icePivot.rotation.y + Math.sign(d) * s;
+}
+function iceUnder(e) {                         // 站在同一層、4.5 公尺內、中間沒有牆擋住
+  if (!furnOn || moveMode || !ice) return false;
+  const p = camera.position, g = ice.group.position;
+  if (Math.abs(p.y - 1.4 - g.y) > 1.2 || Math.hypot(p.x - g.x, p.z - g.z) > 4.5) return false;
+  aimAt(e);
+  return clearHit(pickRay.intersectObjects(iceHits, false)[0]);
+}
+
+// ---------- 搬家具：每件一個群組，拖曳、旋轉、記住位置 ----------
+const items = new Map(), NAMES = { 椅: '太師椅', 電扇: '電風扇', 木桌: '二樓木桌', 小桌: '大理石小桌', 銀冰箱: '銀色冷凍櫃', Bianca: 'Lelit Bianca', Niche: 'Niche 磨豆機', Silvia: 'Rancilio Silvia' };
+const LAYOUT = 'stairs-layout-1';
+let ice = null, paneAway = false, moveMode = false, picked = null, drag = null;
+// 房間地板的實際範圍（x0, x1, z0, z1）和固定擋住的東西；家具的底面要整個落在裡面
+const ROOMS = { 0: [[0.262, 3.98, 0.27, 5.23], [0.262, 3.8, 5.23, 6.13], [0.262, 3.71, 6.13, 6.39], [0.262, 7.03, 6.39, 9.345], [3.97, 7.0, 2.16, 4.14], [3.97, 5.33, 4.14, 5.23], [1.07, 1.96, 9.345, 9.63], [0.245, 4.1, 9.63, 11.35]],
+  2.957: [[2.07, 4.88, 4.214, 6.045], [4.88, 5.18, 4.214, 5.16], [3.0, 3.9, 4.074, 4.214], [2.74, 3.67, 6.045, 6.185], [4.2, 5.14, 6.045, 6.19], [0.258, 4.008, 0.274, 4.074], [4.008, 7.03, 2.174, 4.074], [0.258, 4.05, 6.185, 12.044], [4.198, 7.018, 6.19, 12.04], [-0.75, 7.0, -2.95, -0.04], [4.3, 7.0, -0.04, 1.9]] };
+const FIXED = { 0: [[0.262, 0.67, 0.27, 1.68], [0.65, 1.36, 0.27, 0.67], [3.58, 3.98, 0.27, 2.12], [2.59, 5.19, 8.7, 9.345], [2.82, 4.1, 9.63, 10.22], [1.95, 2.84, 9.63, 9.69]],
+  2.957: [[0.258, 0.76, 9.374, 9.63], [3.47, 4.05, 9.374, 9.63], [5.19, 7.018, 6.19, 6.62], [6.798, 7.018, 9.374, 12.04]] };
+const BAR = [[2.6, 5.18, 8.705, 9.34]];
+const inRect = (l, x, z) => l.some(q => x > q[0] - 0.002 && x < q[1] + 0.002 && z > q[2] - 0.002 && z < q[3] + 0.002);
+const inside = (l, x, z) => l.some(q => x > q[0] + 0.01 && x < q[1] - 0.01 && z > q[2] + 0.01 && z < q[3] - 0.01);
+function fits(it, x, z, deg, y) {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), b = it.box, tol = 0.035;      // 線板、把手凸出來一點點不算
+  const X = [b[0] + tol, b[1] - tol], Z = [b[2] + tol, b[3] - tol], n = v => Math.max(2, Math.ceil((v[1] - v[0]) / 0.12) + 1), nx = n(X), nz = n(Z);
+  const rooms = it.small ? BAR : ROOMS[y], fixed = it.small ? [] : FIXED[y];
+  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+    const lx = X[0] + (X[1] - X[0]) * i / (nx - 1), lz = Z[0] + (Z[1] - Z[0]) * k / (nz - 1), px = x + lx * c + lz * s, pz = z - lx * s + lz * c;
+    if (!inRect(rooms, px, pz) || inside(fixed, px, pz)) return false;
+  }
+  return true;
+}
+// 想放的地方放不下時，找旁邊最近放得下的位置（貼著牆滑）
+function nearest(it, x, z, deg, y, far) {
+  if (fits(it, x, z, deg, y)) return [x, z];
+  for (let q = 0.02; q <= far; q += q < 0.2 ? 0.02 : 0.05) for (let k = 0; k < 24; k++) {
+    const px = x + q * Math.cos(k * Math.PI / 12), pz = z + q * Math.sin(k * Math.PI / 12);
+    if (fits(it, px, pz, deg, y)) return [px, pz];
+  }
+  return null;
+}
+function setItem(it, x, z, deg, y) {
+  it.x = x; it.z = z; it.deg = ((deg % 360) + 360) % 360; it.y = y;
+  it.group.position.set(x, it.small ? it.at[1] : y, z);
+  it.group.rotation.y = it.deg * Math.PI / 180;
+  it.group.updateMatrixWorld(true);
+  it.off = Math.hypot(x - it.at[0], z - it.at[2]) > 0.002 || it.deg !== 0 || y !== it.home;
+  if (it.panes) {
+    paneAway = it.off;
+    it.panes.forEach(m => { m.material = it.off ? it.paneAlt : it.paneMat; });
+  }
+}
+function commit() {                            // 記住，並決定用哪一份光
+  const out = {};
+  for (const it of items.values()) if (it.off) out[it.id] = [+it.x.toFixed(3), +it.z.toFixed(3), it.deg, it.y];
+  const was = moved;
+  moved = Object.keys(out).length > 0;
+  try { moved ? localStorage.setItem(LAYOUT, JSON.stringify(out)) : localStorage.removeItem(LAYOUT); } catch (e) { /* 記不住也沒關係 */ }
+  if (was !== moved) refreshLight();
+}
+async function setupItems(panes, paneMat) {
+  const data = await fetch('items.json').then(r => r.json());
+  const tex = await new THREE.TextureLoader().loadAsync('items.png');
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  const edge = new THREE.LineBasicMaterial({ color: 0x4fd0dc, depthTest: false, transparent: true });
+  for (const d of data.items) {
+    const g = new THREE.Group(), [x0, x1, z0, z1] = d.box, [a0, a1, b0, b1] = d.sh, [gx, gy] = data.grid;
+    g.position.set(...d.at);
+    scene.add(g);
+    g.updateMatrixWorld();
+    const it = { ...d, group: g, name: NAMES[d.n] || d.n, home: d.at[1] > 2 ? 2.957 : 0 };
+    it.hit = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, d.h, z1 - z0), hiddenMat);
+    it.hit.position.set((x0 + x1) / 2, d.h / 2, (z0 + z1) / 2);
+    it.hit.userData.item = it;
+    it.frame = new THREE.LineSegments(new THREE.EdgesGeometry(it.hit.geometry), edge);
+    it.frame.position.copy(it.hit.position);
+    it.frame.renderOrder = 9;
+    it.frame.visible = false;
+    // 影子：貼在地上的一片，用乘的疊上去
+    const p = new THREE.PlaneGeometry(a1 - a0, b1 - b0), uv = p.attributes.uv;
+    for (let i = 0; i < 4; i++) uv.setXY(i, (d.cell[0] + 0.004 + uv.getX(i) * 0.992) / gx, 1 - (d.cell[1] + 0.996 - uv.getY(i) * 0.992) / gy);
+    it.shade = new THREE.Mesh(p, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uT: { value: tex }, uPass: pass.on },
+      vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vU; uniform sampler2D uT; uniform float uPass; void main() { if (uPass > 0.5) discard; gl_FragColor = vec4(vec3(pow(mix(1.0, texture2D(uT, vU).r, 0.72), 0.4545)), 1.0); }'
+    }));
+    it.shade.rotation.x = -Math.PI / 2;
+    it.shade.position.set((a0 + a1) / 2, d.small ? 0.0015 : 0.003, (b0 + b1) / 2);
+    it.shade.visible = false;
+    g.add(it.hit, it.frame, it.shade);
+    items.set(d.id, it);
+    if (d.n === '銀冰箱') { ice = it; g.add(icePivot, iceHits[1]); g.updateMatrixWorld(true); }
+    if (d.n === '黑冰箱') {
+      it.panes = panes; it.paneMat = paneMat; it.paneAlt = bakedMaterial(null, 'pane', null, false);
+      it.paneAlt.color.set(0x0b0c0e);
+      panes.forEach(m => { m.updateMatrixWorld(); g.attach(m); });
+    }
+    setItem(it, d.at[0], d.at[2], 0, it.home);
+  }
+  for (const [id, name, o] of itemMeshes) (name === 'fdoor' || name === 'fsteel' ? icePivot : items.get(id).group).attach(o);
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYOUT) || '{}');
+    for (const [id, [x, z, deg, y]] of Object.entries(saved)) { const it = items.get(+id); if (it && fits(it, x, z, deg, y)) setItem(it, x, z, deg, y); }
+  } catch (e) { /* 存的資料壞掉就用原位 */ }
+  commit();
+  if (moved) refreshLight();
+}
+function inFurniture(p) {
+  if (!furnOn) return false;
+  for (const it of items.values()) {
+    if (it.small || p.y < it.y || p.y > it.y + 1.85) continue;
+    const a = it.group.rotation.y, dx = p.x - it.x, dz = p.z - it.z, x = dx * Math.cos(a) - dz * Math.sin(a), z = dx * Math.sin(a) + dz * Math.cos(a), b = it.box, m = 0.14;
+    if (x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m) return true;
+    if (it === ice && iceOpen && x > -0.12 && x < 0.63 && z > 0.14 && z < 1.0) return true;      // 打開的門
+  }
+  return false;
+}
+// 點到的東西前面有沒有牆
+function clearHit(h) {
+  if (!h) return false;
+  const w = pickRay.intersectObjects(roomMeshes, false)[0];
+  return !w || w.distance > h.distance - 0.03;
+}
+function itemUnder(e) {
+  aimAt(e);
+  const h = pickRay.intersectObjects([...items.values()].map(it => it.hit), false)[0];
+  return h && h.distance < 8 && clearHit(h) ? h : null;
+}
+const moverEl = document.getElementById('mover'), moverName = document.getElementById('mover-name'), moverTools = document.getElementById('mover-tools'), moveBtns = [...document.querySelectorAll('[data-move]')];
+function pick(it) {
+  if (picked) picked.frame.visible = false;
+  picked = it;
+  if (it) it.frame.visible = true;
+  moverName.textContent = it ? it.name : '點一件家具';
+  moverTools.hidden = !it;
+  moverTools.querySelector('[data-mv="here"]').hidden = !!it && it.small;      // 吧檯上的小家電只在吧檯上移動
+}
+function setMove(on) {
+  if (on && !items.size) return;
+  moveMode = on;
+  drag = null;
+  moveBtns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.move === '1') === on)));
+  moverEl.hidden = !on;
+  document.getElementById('move-more').hidden = !on;
+  pick(null);
+  if (on) { if (!furnOn) setFurniture(true); loadBare().then(() => { bareReady = true; }).catch(() => {}); }
+}
+moveBtns.forEach(b => b.addEventListener('click', () => { setMove(b.dataset.move === '1'); b.blur(); }));
+moverTools.addEventListener('click', e => {
+  const b = e.target.closest('[data-mv]'), it = picked;
+  if (!b || !it) return;
+  b.blur();
+  const k = b.dataset.mv;
+  if (k === 'home') setItem(it, it.at[0], it.at[2], 0, it.home);
+  else if (k === 'here') {
+    const g = groundBelow(), y = g === null ? null : Math.abs(g) < 0.02 ? 0 : Math.abs(g - 2.957) < 0.02 ? 2.957 : null;
+    if (y === null) { moverName.textContent = it.name + '：請先站到一樓或二樓地板上'; return; }
+    const f = controls.target.clone().sub(camera.position).setY(0).normalize(), d = 0.7 + Math.max(it.box[1] - it.box[0], it.box[3] - it.box[2]) / 2;
+    const q = nearest(it, camera.position.x + f.x * d, camera.position.z + f.z * d, it.deg, y, 1.6);
+    if (!q) { moverName.textContent = it.name + '：這裡放不下'; return; }
+    setItem(it, ...q, it.deg, y);
+  } else {
+    const deg = it.deg - (+k), q = nearest(it, it.x, it.z, deg, it.y, 0.9);
+    if (!q) { moverName.textContent = it.name + '：這裡轉不過去'; return; }
+    setItem(it, ...q, deg, it.y);
+  }
+  moverName.textContent = it.name;
+  commit();
+});
+document.getElementById('move-reset').addEventListener('click', () => { for (const it of items.values()) setItem(it, it.at[0], it.at[2], 0, it.home); commit(); });
+document.getElementById('move-copy').addEventListener('click', async e => {
+  const b = e.currentTarget, l = [...items.values()].filter(it => it.off).map(it => `${it.name}#${it.id} x${it.x.toFixed(3)} z${it.z.toFixed(3)} 轉${it.deg} ${it.y ? '二樓' : '一樓'}`);
+  const text = l.length ? '家具擺法\n' + l.join('\n') : '家具擺法：都在原位';
+  try { await navigator.clipboard.writeText(text); b.textContent = '已複製'; } catch (err) { prompt('複製這段文字', text); }
+  setTimeout(() => { b.textContent = '複製擺法'; }, 1500);
+});
+// 拖曳：在畫布收到之前先攔下來，不然會變成轉視角
+const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), dragAt = new THREE.Vector3();
+stage.addEventListener('pointerdown', e => {
+  if (!moveMode || drag || e.button !== 0) return;
+  const h = itemUnder(e);
+  if (!h) return;
+  e.stopPropagation();
+  e.preventDefault();
+  const it = h.object.userData.item;
+  pick(it);
+  dragPlane.constant = -h.point.y;
+  drag = { id: e.pointerId, it, dx: it.x - h.point.x, dz: it.z - h.point.z, sx: e.clientX, sy: e.clientY, on: false };
+}, true);
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.on && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return;      // 只是點選
+  drag.on = true;
+  aimAt(e);
+  if (!pickRay.ray.intersectPlane(dragPlane, dragAt) || dragAt.distanceTo(camera.position) > 9) return;
+  const it = drag.it, q = nearest(it, dragAt.x + drag.dx, dragAt.z + drag.dz, it.deg, it.y, 0.6);
+  if (q) { setItem(it, ...q, it.deg, it.y); if (!moved) commit(); }
+}, true);
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (drag.on) commit();
+  drag = null;
+  downAt = null;
+  e.stopPropagation();
+}, true);
 
 const floorNormal = new THREE.TextureLoader().load('floor2_n.png');
 floorNormal.flipY = false;
@@ -853,11 +1156,16 @@ new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
       renderer.initTexture(map);
       if (map.image && map.image.close) map.image.close();
     }
-    let kind = /^(chrome|steel|wire)$/.test(o.name) ? o.name : /^furn[234]?$/.test(o.name) ? 'gloss' : /^floor[2345]$/.test(o.name) ? 'floor' : /^k?floor$/.test(o.name) ? 'floor1' : o.name === 'door' ? 'door' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(o.name) ? (o.name === 'stair1' ? 'satinBar' : o.name === 'stair2' ? 'satinStep' : /^win2?$/.test(o.name) ? 'satinWin' : o.name === 'kitchen' ? 'satinKit' : 'satin') : '';
+    const name = o.name.split('__')[0], item = +o.name.split('__')[1] || 0;      // 家具的名稱是「組__編號」
+    let kind = name === 'fsteel' ? 'steel' : /^(chrome|steel|wire)$/.test(name) ? name : /^(furn[234]?|fin|fdoor)$/.test(name) ? 'gloss' : /^floor[2345]$/.test(name) ? 'floor' : /^k?floor$/.test(name) ? 'floor1' : name === 'door' ? 'door' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(name) ? (name === 'stair1' ? 'satinBar' : name === 'stair2' ? 'satinStep' : /^win2?$/.test(name) ? 'satinWin' : name === 'kitchen' ? 'satinKit' : 'satin') : '';
     if (crashed && refl[kind]) kind = '';          // 保險模式不畫即時反光
-    o.material = bakedMaterial(map, kind, o.name === 'floor2' ? floorNormal : null, !map && kind !== 'wire');
+    o.material = bakedMaterial(map, kind, name === 'floor2' ? floorNormal : null, !map && kind !== 'wire');
     if (cubes[kind]) metalMeshes.push(o);
     if (refl[kind]) refl[kind].meshes.push(o);
+    if (item) itemMeshes.push([item, name, o]);
+    if (/^(wall[12]|hall|cab1|kitchen|room5|floor[2345]?|kfloor)$/.test(name)) roomMeshes.push(o);
+    const room = o.name.replace('_seam', '');
+    if (ROOM_LIGHT.includes(room)) lightSwap.push({ mat: o.material, room, full: map });
     if (/^(terrace|deck|deck_seam)$/.test(o.name)) {
       o.material.stencilWrite = true;
       o.material.stencilRef = 1;
@@ -869,7 +1177,7 @@ new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
   });
   scene.add(gltf.scene);
   // 黑冰箱的六片鏡面玻璃（位置照 appliances.py：左右從南到北、上下）
-  const paneMat = bakedMaterial(null, 'glass', null, false);
+  const paneMat = bakedMaterial(null, 'glass', null, false), panes = [];
   paneMat.color.set(0x0b0c0e);
   for (const [a, b, y0, y1] of [[0.040, 0.710, 0.047, 0.313], [0.040, 0.710, 0.337, 0.638], [0.040, 0.28475, 0.662, 0.833], [0.29275, 0.710, 0.662, 0.833], [0.040, 0.28475, 0.857, 1.798], [0.29275, 0.710, 0.857, 1.798]]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, y1 - y0), paneMat);
@@ -877,8 +1185,10 @@ new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
     m.position.set(1.0225, (y0 + y1) / 2, 9.315 - (a + b) / 2);
     scene.add(m);
     refl.glass.meshes.push(m);
+    panes.push(m);
   }
-  requestAnimationFrame(() => { scene.updateMatrixWorld(); shootCubes(); });
+  scene.updateMatrixWorld();
+  setupItems(panes, paneMat).catch(e => console.warn('家具清單沒載到，不能搬家具', e)).then(() => requestAnimationFrame(() => { scene.updateMatrixWorld(); shootCubes(); }));
   rugMesh = gltf.scene.getObjectByName('rug');
   setRug(rugNow);
   status.hidden = true;
@@ -950,12 +1260,12 @@ function keyboardMove() {
     // 一步之內腳下高度差超過 0.3 m、或頭頂快撞到東西也算擋住：樓梯、電扶梯旁邊不能直接跨上跨下或鑽到底下
     const flying = h('KeyR') || h('KeyF');
     const g0 = flying ? null : groundBelow();
-    const wasOnGround = g0 !== null;
+    const wasOnGround = g0 !== null, stuck = hitsSolid();      // 家具重新顯示、門打開時人剛好站在那裡：讓他走出來
     for (const a of wasOnGround ? KB_SLIDE : [0]) {
       kbTry.copy(kbMove).applyAxisAngle(kbUp, a);
       camera.position.add(kbTry);
       const g1 = wasOnGround ? groundBelow() : null;
-      if (!wasOnGround || (g1 !== null && Math.abs(g1 - g0) < 0.3 && !headBlocked() && !hitsSolid())) {
+      if (!wasOnGround || (g1 !== null && Math.abs(g1 - g0) < 0.3 && !headBlocked() && (stuck || !hitsSolid()))) {
         controls.target.add(kbTry);
         moved = true;
         break;
@@ -1020,7 +1330,7 @@ function groundBelow() {
 }
 function hitsSolid() {
   const p = camera.position;
-  return solids.some(c => (c.box
+  return inFurniture(p) || solids.some(c => (c.box
     ? p.x > c.box[0] && p.x < c.box[1] && p.z > c.box[2] && p.z < c.box[3]
     : Math.hypot(p.x - c.x, p.z - c.z) < c.r) && p.y > c.y0 && p.y < c.y1 + 1.8);
 }
@@ -1054,7 +1364,9 @@ const blindClock = new THREE.Clock();
 renderer.setAnimationLoop(now => {
   if (status.hidden) keepSmooth(now); else { frames = 0; slowSince = now; }
   if (keyboardMove()) markView('');
-  moveBlind(Math.min(blindClock.getDelta(), 0.05));
+  const dt = Math.min(blindClock.getDelta(), 0.05);
+  moveBlind(dt);
+  moveIce(dt);
   controls.update();
   camera.updateMatrixWorld();
   renderReflections();
