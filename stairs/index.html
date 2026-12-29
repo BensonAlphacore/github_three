@@ -234,6 +234,7 @@
     <button data-v="sit" type="button" aria-pressed="false">桌椅</button>
     <button data-v="ice" type="button" aria-pressed="false">冰箱</button>
     <button data-v="cof" type="button" aria-pressed="false">咖啡機</button>
+    <button data-v="wc1" type="button" aria-pressed="false">一樓廁所</button>
     <button data-v="1f" type="button" aria-pressed="true">樓梯口</button>
     <button data-v="mid" type="button" aria-pressed="false">樓梯間</button>
     <button data-v="2f" type="button" aria-pressed="false">二樓口</button>
@@ -269,6 +270,13 @@
     <div class="seg two" role="group" aria-labelledby="ice-lbl">
       <button data-ice="0" type="button" aria-pressed="true">關</button>
       <button data-ice="1" type="button" aria-pressed="false">開</button>
+    </div>
+  </div>
+  <div>
+    <div class="lbl" id="wc1-lbl">一樓廁所的門（也可以直接點門）</div>
+    <div class="seg two" role="group" aria-labelledby="wc1-lbl">
+      <button data-wc1="0" type="button" aria-pressed="true">關</button>
+      <button data-wc1="1" type="button" aria-pressed="false">開</button>
     </div>
   </div>
   <div>
@@ -407,8 +415,8 @@ step(4.38, 6.55, 11.58, 11.86, 2.957);
 solids.push({ box: [4.95, 5.2, 6.1, 7.18], y0: 2.957, y1: 3.007 });   // 打開的門片
 solids.push({ box: [5.1, 7.02, 6.1, 6.92], y0: 2.957, y1: 3.007 });   // 衣櫃
 
-// 門片底下的門檻：大門、一樓廁所門
-for (const [x0, x1, z0, z1] of [[1.95, 3.34, 0.05, 0.275], [5.47, 6.38, 9.34, 9.5]]) {
+// 門片底下的門檻：大門
+for (const [x0, x1, z0, z1] of [[1.95, 3.34, 0.05, 0.275]]) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshBasicMaterial({ color: 0x4a4744 }));
   m.rotation.x = -Math.PI / 2;
   m.position.set((x0 + x1) / 2, -0.003, (z0 + z1) / 2);
@@ -420,6 +428,12 @@ step(1.80, 2.26, 5.47, 5.86, 3.115);          // 二樓廁所門檻
 step(0.45, 1.80, 4.95, 5.86, 3.002);          // 二樓廁所裡面
 solids.push({ box: [1.20, 1.85, 4.2, 5.12], y0: 3.0, y1: 3.05 });     // 馬桶
 solids.push({ box: [0.2, 1.02, 4.2, 4.86], y0: 3.0, y1: 3.05 });      // 洗手台
+
+step(5.66, 6.18, 9.17, 9.95, 0);              // 一樓廁所門口
+step(4.42, 6.22, 9.80, 11.85, 0);             // 一樓廁所裡面
+solids.push({ box: [5.28, 5.71, 10.46, 12.1], y0: 0, y1: 0.05 });     // 中間的矮牆
+solids.push({ box: [4.2, 5.02, 9.6, 10.40], y0: 0, y1: 0.05 });       // 洗衣機
+solids.push({ box: [5.76, 6.45, 11.08, 12.1], y0: 0, y1: 0.05 });     // 馬桶
 
 const VIEWS = {   // 站的位置（腳底）、看的方向
   door: { at: [2.5, 0, 5.3], to: [2.55, 1.25, 0.3] },
@@ -436,6 +450,7 @@ const VIEWS = {   // 站的位置（腳底）、看的方向
   '1f': { at: [2.6, 0, 3.86], to: [7, 1.2, 4.35] },
   mid: { at: [4.95, 1.14, 5.62], to: [7, 2.8, 5.05] },
   '2f': { at: [4.72, 2.957, 4.68], to: [6.9, 2.7, 5.15] },
+  wc1: { at: [5.74, 0, 9.92], to: [6.32, 0.95, 11.7] },
   bath: { at: [1.62, 3.002, 5.62], to: [0.55, 4.25, 4.75] },
   wc: { at: [3.75, 2.957, 5.1], to: [2.2, 3.15, 5.62] }
 };
@@ -443,6 +458,7 @@ const viewBtns = [...document.querySelectorAll('[data-v]')];
 const markView = name => viewBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === name)));
 function setView(name) {
   if (name === 'bath') setWc(true);
+  if (name === 'wc1') setWc1(true);
   const v = VIEWS[name];
   camera.position.set(v.at[0], v.at[1] + EYE, v.at[2]);
   const dir = new THREE.Vector3(...v.to).sub(camera.position).normalize();
@@ -480,6 +496,7 @@ const refl = {
   floor: { axis: 1, at: 2.957, size: 768, spread: 0.13 },
   floor1: { axis: 1, at: 0, size: 768, spread: 0.17 },
   mirror: { axis: 2, at: 4.2345, size: 768, spread: 0.002 },       // 二樓廁所的鏡子
+  mirror1: { axis: 0, at: 6.8605, dir: -1, size: 768, spread: 0.002 },      // 一樓廁所的鏡子（朝西）
   glass: { axis: 0, at: 1.0225, size: 1024, spread: 0.004 }       // 黑冰箱的鏡面玻璃
 };
 for (const r of Object.values(refl)) {
@@ -491,7 +508,7 @@ for (const r of Object.values(refl)) {
 }
 // 金屬要反射的四周：模型載入後各拍一次（吧檯前、廚房裡）
 const cubes = {};
-for (const [k, at] of Object.entries({ chrome: [4.1, 1.2, 8.1], steel: [1.9, 1.1, 10.3], bath: [1.10, 4.35, 5.35] })) {
+for (const [k, at] of Object.entries({ chrome: [4.1, 1.2, 8.1], steel: [1.9, 1.1, 10.3], bath: [1.10, 4.35, 5.35], bath1: [5.90, 1.35, 10.60] })) {
   const rt = new THREE.WebGLCubeRenderTarget(lite ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cam = new THREE.CubeCamera(0.05, 20, rt);
   cam.position.set(...at);
@@ -510,7 +527,7 @@ function shootCubes(only) {
     q.plain.needsUpdate = true;
     q.o.material = q.plain;
   });
-  kitMeshes.forEach(q => {                       // 廚房的牆也會讀全景，一樣先換掉
+  kitMeshes.forEach(q => {                       // 廚房、一樓廁所的牆也會讀全景，一樣先換掉
     q.plain = q.plain || new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     q.plain.map = q.mat.map;
     q.plain.needsUpdate = true;
@@ -555,30 +572,31 @@ function bakedMaterial(map, kind, normalMap, lamp) {
           }
           return c / w;
         }`;
-      const v = ['vec3(1.0, 0.0, 0.0)', 'vec3(0.0, 1.0, 0.0)', 'vec3(0.0, 0.0, 1.0)'][r.axis];
+      const v = ['vec3(1.0, 0.0, 0.0)', 'vec3(0.0, 1.0, 0.0)', 'vec3(0.0, 0.0, 1.0)'][r.axis] + (r.dir ? ' * -1.0' : '');
       body = `if (uPass < 0.5 && abs(vW.${'xyz'[r.axis]} - ${r.at.toFixed(4)}) < ${r.axis === 1 ? '0.004' : '0.002'}) {` + `
           vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; vec3 n = ${v}, tilt = vec3(0.0); float gloss = 1.0;
           ${normalMap ? 'vec3 t = texture2D(uN, vMapUv).xyz; tilt = vec3((t.x - 0.5) / 3.0, 0.0, -(t.y - 0.5) / 3.0); gloss = clamp(1.25 - 3.0 * length(t.xy - 0.5), 0.55, 1.15);' : ''}
           float cosv = clamp(dot(n, V), 0.0, 1.0);
-          float F = (${kind === 'mirror' ? '0.90 + 0.05' : kind === 'glass' ? '0.34 + 0.5' : kind === 'floor1' ? '0.035 + 0.30' : '0.04 + 0.42'} * pow(1.0 - cosv, 5.0)) * gloss;
+          float F = (${kind.startsWith('mirror') ? '0.90 + 0.05' : kind === 'glass' ? '0.34 + 0.5' : kind === 'floor1' ? '0.035 + 0.30' : '0.04 + 0.42'} * pow(1.0 - cosv, 5.0)) * gloss;
           if (cosv > 0.01) gl_FragColor.rgb = min(gl_FragColor.rgb * (1.0 - F) + reflAt(vW, tilt, dist) * F, vec3(1.0));
         }
         ` + body;
     }
-    if (kind === 'bath' || kind === 'bmetal') {      // 亮面磁磚、陶瓷、龍頭：反射同一間廁所的全景，依房間大小修正位置
-      sh.uniforms.uCube = cubes.bath.use;
-      sh.uniforms.uGain = wcGain;
+    if (/^(bath|bmetal)/.test(kind)) {
+      const one = kind.includes('1'), box = one ? ['4.24, 0.0, 9.633', '6.90, 2.36, 12.02', '5.90, 1.35, 10.60', '4.26, 0.01, 9.65', '6.88, 2.35, 12.0'] : ['0.273, 3.002, 4.214', '1.918, 5.462, 6.044', '1.10, 4.35, 5.35', '0.28, 3.01, 4.22', '1.91, 5.45, 6.03'];      // 亮面磁磚、陶瓷、龍頭：反射同一間廁所的全景，依房間大小修正位置
+      sh.uniforms.uCube = cubes[one ? 'bath1' : 'bath'].use;
+      sh.uniforms.uGain = one ? { value: 1 } : wcGain;
       sh.vertexShader = sh.vertexShader.replace('varying vec3 vW;', 'varying vec3 vW; varying vec3 vGN;').replace('vW = (', 'vGN = mat3(modelMatrix) * normal; vW = (');
       head += '\nvarying vec3 vGN; uniform samplerCube uCube; uniform float uGain;';
       body = `float gain = vW.x < 2.0 ? uGain : 1.0;      // 門框外側那面在走道上，不跟著提亮
         gl_FragColor.rgb = min(gl_FragColor.rgb * gain, vec3(1.0)); diffuseColor.rgb *= gain;
-        if (uPass < 0.5 && vW.x < 1.93) {
+        if (uPass < 0.5 && ${one ? 'vW.z > 9.58' : 'vW.x < 1.93'}) {
           vec3 V = normalize(cameraPosition - vW), n = normalize(vGN);
           if (dot(n, V) < 0.0) n = -n;
-          vec3 R = reflect(-V, n), inv = 1.0 / (R + vec3(1e-5)), P = clamp(vW, vec3(0.28, 3.01, 4.22), vec3(1.91, 5.45, 6.03));
-          vec3 a = (vec3(0.273, 3.002, 4.214) - P) * inv, b = (vec3(1.918, 5.462, 6.044) - P) * inv, m = max(a, b);
-          vec3 L = P + R * min(min(m.x, m.y), m.z) - vec3(1.10, 4.35, 5.35);
-          float rough = vW.y < 3.004 ? 1.0 : 0.0, metal = ${kind === 'bmetal' ? '1.0' : '0.0'};
+          vec3 R = reflect(-V, n), inv = 1.0 / (R + vec3(1e-5)), P = clamp(vW, vec3(${box[3]}), vec3(${box[4]}));
+          vec3 a = (vec3(${box[0]}) - P) * inv, b = (vec3(${box[1]}) - P) * inv, m = max(a, b);
+          vec3 L = P + R * min(min(m.x, m.y), m.z) - vec3(${box[2]});
+          float rough = ${kind === 'bath1b' ? '0.55' : one ? '(vW.y < 0.003 || vW.y > 2.355) ? 1.0 : 0.0' : 'vW.y < 3.004 ? 1.0 : 0.0'}, metal = ${kind.startsWith('bmetal') ? '1.0' : '0.0'};
           vec3 e = min(textureLod(uCube, L, mix(mix(1.0, 4.5, rough), 0.8, metal)).rgb, vec3(6.0));
           float F = mix(mix(0.05, 0.02, rough) + mix(0.24, 0.08, rough) * pow(1.0 - max(dot(n, V), 0.0), 5.0), 0.68, metal);
           gl_FragColor.rgb = min(gl_FragColor.rgb * mix(1.0 - F, 0.30, metal) + e * F, vec3(1.0));
@@ -673,9 +691,9 @@ function renderReflections() {
   scene.background = null;
   renderer.setClearColor(0xd9d9d6, 1);
   for (const [k, r] of Object.entries(refl)) {
-    if (!r.meshes.length || p.getComponent(r.axis) <= r.at) continue;
+    if (!r.meshes.length || (p.getComponent(r.axis) - r.at) * (r.dir || 1) <= 0) continue;
     if (crashed || (k === 'glass' && (!furnOn || paneAway))) continue;
-    if (k === 'glass' ? p.y > 3 || p.z < (lite ? 5 : 1.8) : k === 'floor1' ? p.y > 4.2 : !up) continue;      // 二樓的反光只在二樓畫；一樓的到樓梯平台為止
+    if (k === 'mirror1' ? p.y > 3 || p.x < 5.3 || p.z < (wc1Open ? 8.3 : 9.6) : k === 'glass' ? p.y > 3 || p.z < (lite ? 5 : 1.8) : k === 'floor1' ? p.y > 4.2 : !up) continue;      // 二樓的反光只在二樓畫；一樓的到樓梯平台為止
     if (k === 'mirror' && (p.z > 6.04 || p.x > (wcOpen ? 3.6 : 1.95))) continue;      // 人在廁所裡，或門開著從門口看得到
     const s = [1, 1, 1], o = [0, 0, 0];
     s[r.axis] = -1; o[r.axis] = 2 * r.at;
@@ -688,8 +706,8 @@ function renderReflections() {
     r.cam.matrixWorld.multiplyMatrices(mirrorM, camera.matrixWorld);
     r.cam.matrixWorldInverse.copy(r.cam.matrixWorld).invert();
     r.mat.value.copy(biasM).multiply(r.cam.projectionMatrix).multiply(r.cam.matrixWorldInverse);
-    pass.axis.value.set(0, 0, 0).setComponent(r.axis, 1);
-    pass.at.value = r.at;
+    pass.axis.value.set(0, 0, 0).setComponent(r.axis, r.dir || 1);
+    pass.at.value = r.at * (r.dir || 1);
     r.meshes.forEach(m => { m.visible = false; });   // 不能一邊讀一邊寫同一張圖
     renderer.setRenderTarget(r.rt);
     renderer.clear();
@@ -802,6 +820,7 @@ const F2 = 2.957;
   ['x', -2.015, 5.55, 7.02, 5.06, 5.437, 0, true],                       // 往露台的拉門：上排氣窗
   ['x', -2.015, 5.55, 6.2855, 3.137, 5.06, 0, true],                     // 拉門那片
   ['x', -2.015, 6.2855, 7.02, 3.137, 5.06, 0, false],                    // 開著的那半，走得出去
+  ['x', -12.095, 5.62, 6.41, 1.68, 2.33, 0, true],                       // 一樓廁所
   ['y', 0.200, -5.65, -4.70, F2 + 1.440, F2 + 2.320, 0, true, 'wc'],           // 二樓廁所
   ['x', -12.140, 1.42, 2.92, F2 + 0.95, F2 + 2.30, 0, true],             // 中房間
   ['y', 0.080, -11.45, -10.55, F2 + 0.95, F2 + 2.30, 0, true],
@@ -972,11 +991,12 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
   if (moveMode) return;
   if (wcUnder(e)) { setWc(!wcOpen); return; }
+  if (wc1Under(e)) { setWc1(!wc1Open); return; }
   if (iceUnder(e)) { setIce(!iceOpen); return; }
   if (!blindUnder(e)) return;
   setBlind({ open: 'up', up: 'down', down: 'open' }[blindNow]);
 });
-renderer.domElement.addEventListener('pointermove', e => { if (!e.buttons) renderer.domElement.style.cursor = moveMode ? (itemUnder(e) ? 'grab' : '') : blindUnder(e) || iceUnder(e) || wcUnder(e) ? 'pointer' : ''; });
+renderer.domElement.addEventListener('pointermove', e => { if (!e.buttons) renderer.domElement.style.cursor = moveMode ? (itemUnder(e) ? 'grab' : '') : blindUnder(e) || iceUnder(e) || wcUnder(e) || wc1Under(e) ? 'pointer' : ''; });
 
 // ---------- 二樓廁所：門繞南側鉸鏈往裡面開；大燈／小夜燈是兩份烘好的光 ----------
 const wcMeshes = [], wcPivot = new THREE.Group(), WC_OPEN = 92 * Math.PI / 180;
@@ -1034,6 +1054,32 @@ function wcTone() {
   const night = wcLamp === 'night', in_ = Math.min(wcPivot.rotation.y / WC_OPEN, 1);
   wcGain.value = night ? 1.75 : 1;
   wcMeshes.forEach(q => q.mat.color.setScalar(night && q.room === 'door' ? 1 - 0.72 * in_ : 1));
+}
+// 一樓廁所的門：鉸鏈在東側，往裡面開
+const wc1Pivot = new THREE.Group(), WC1_OPEN = 88 * Math.PI / 180;
+let wc1Open = false, door1Mesh = null;
+wc1Pivot.position.set(6.318, 0, 9.624);
+scene.add(wc1Pivot);
+const wc1Hit = new THREE.Mesh(new THREE.BoxGeometry(0.79, 2.03, 0.06), hiddenMat);
+wc1Hit.position.set(-0.395, 1.03, -0.022);
+wc1Pivot.add(wc1Hit);
+const wc1Btns = [...document.querySelectorAll('[data-wc1]')];
+function setWc1(open) {
+  wc1Open = open;
+  wc1Btns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.wc1 === '1') === open)));
+}
+wc1Btns.forEach(b => b.addEventListener('click', () => { setWc1(b.dataset.wc1 === '1'); b.blur(); }));
+function moveWc1(dt) {
+  const to = wc1Open ? WC1_OPEN : 0, d = to - wc1Pivot.rotation.y;
+  if (!d) return;
+  const s = calm ? Infinity : Math.max(0.25, Math.min(2.2, Math.abs(d) * 3.5)) * dt;
+  wc1Pivot.rotation.y = Math.abs(d) <= s ? to : wc1Pivot.rotation.y + Math.sign(d) * s;
+}
+function wc1Under(e) {
+  const p = camera.position;
+  if (moveMode || p.y > 3 || Math.hypot(p.x - 5.92, p.z - 9.6) > 3.5) return false;
+  aimAt(e);
+  return clearHit(pickRay.intersectObject(wc1Hit, false)[0]);
 }
 function moveWc(dt) {
   const to = wcOpen ? WC_OPEN : 0, d = to - wcPivot.rotation.y;
@@ -1115,7 +1161,7 @@ function iceUnder(e) {                         // 站在同一層、4.5 公尺�
 }
 
 // ---------- 搬家具：每件一個群組，拖曳、旋轉、記住位置 ----------
-const items = new Map(), NAMES = { 椅: '太師椅', 電扇: '電風扇', 木桌: '二樓木桌', 小桌: '大理石小桌', 銀冰箱: '銀色冷凍櫃', Bianca: 'Lelit Bianca', Niche: 'Niche 磨豆機', Silvia: 'Rancilio Silvia' };
+const items = new Map(), NAMES = { 椅: '太師椅', 電扇: '電風扇', 木桌: '二樓木桌', 小桌: '大理石小桌', 銀冰箱: '銀色冷凍櫃', Bianca: 'Lelit Bianca', Niche: 'Niche 磨豆機', Silvia: 'Rancilio Silvia', Bellman: 'Bellman 蒸氣壺' };
 const LAYOUT = 'stairs-layout-1';
 let ice = null, paneAway = false, moveMode = false, picked = null, drag = null;
 // 房間地板的實際範圍（x0, x1, z0, z1）和固定擋住的東西；家具的底面要整個落在裡面
@@ -1123,13 +1169,14 @@ const ROOMS = { 0: [[0.262, 3.98, 0.27, 5.23], [0.262, 3.8, 5.23, 6.13], [0.262,
   2.957: [[2.07, 4.88, 4.214, 6.045], [4.88, 5.18, 4.214, 5.16], [3.0, 3.9, 4.074, 4.214], [2.74, 3.67, 6.045, 6.185], [4.2, 5.14, 6.045, 6.19], [0.258, 4.008, 0.274, 4.074], [4.008, 7.03, 2.174, 4.074], [0.258, 4.05, 6.185, 12.044], [4.198, 7.018, 6.19, 12.04], [-0.75, 7.0, -2.95, -0.04], [4.3, 7.0, -0.04, 1.9]] };
 const FIXED = { 0: [[0.262, 0.67, 0.27, 1.68], [0.65, 1.36, 0.27, 0.67], [3.58, 3.98, 0.27, 2.12], [2.59, 5.19, 8.7, 9.345], [2.82, 4.1, 9.63, 10.22], [1.95, 2.84, 9.63, 9.69]],
   2.957: [[0.258, 0.76, 9.374, 9.63], [3.47, 4.05, 9.374, 9.63], [5.19, 7.018, 6.19, 6.62], [6.798, 7.018, 9.374, 12.04]] };
-const BAR = [[2.6, 5.18, 8.705, 9.34]];
+const BAR = [[2.6, 5.18, 8.705, 9.34]], SHELF = [[4.50, 5.30, 9.03, 9.345]];      // 吧檯面、右上的深色層架（壺嘴可以伸出去一點）
+const surface = it => it.at[1] > 1.3 ? SHELF : BAR;
 const inRect = (l, x, z) => l.some(q => x > q[0] - 0.002 && x < q[1] + 0.002 && z > q[2] - 0.002 && z < q[3] + 0.002);
 const inside = (l, x, z) => l.some(q => x > q[0] + 0.01 && x < q[1] - 0.01 && z > q[2] + 0.01 && z < q[3] - 0.01);
 function fits(it, x, z, deg, y) {
   const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), b = it.box, tol = 0.035;      // 線板、把手凸出來一點點不算
   const X = [b[0] + tol, b[1] - tol], Z = [b[2] + tol, b[3] - tol], n = v => Math.max(2, Math.ceil((v[1] - v[0]) / 0.12) + 1), nx = n(X), nz = n(Z);
-  const rooms = it.small ? BAR : ROOMS[y], fixed = it.small ? [] : FIXED[y];
+  const rooms = it.small ? surface(it) : ROOMS[y], fixed = it.small ? [] : FIXED[y];
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
     const lx = X[0] + (X[1] - X[0]) * i / (nx - 1), lz = Z[0] + (Z[1] - Z[0]) * k / (nz - 1), px = x + lx * c + lz * s, pz = z - lx * s + lz * c;
     if (!inRect(rooms, px, pz) || inside(fixed, px, pz)) return false;
@@ -1156,7 +1203,7 @@ function extent(it, x, z, deg) {               // 轉過以後在 x、z 兩個�
 }
 function snap(it, x, z, deg, y, wide) {
   const E = extent(it, x, z, deg), at = [x, z], lines = [], notes = [];
-  const rooms = it.small ? BAR : ROOMS[y], fixed = it.small ? [] : FIXED[y];
+  const rooms = it.small ? surface(it) : ROOMS[y], fixed = it.small ? [] : FIXED[y];
   for (const k of [0, 1]) {
     const [lo, hi] = E[k], [olo, ohi] = E[1 - k], mid = (lo + hi) / 2;
     let best = null;
@@ -1181,7 +1228,7 @@ function snap(it, x, z, deg, y, wide) {
       tryIt(q[2 * k] - hi, wall, 0.005, q[2 * k], olo, ohi, '貼櫃子');
     }
     for (const o of items.values()) {
-      if (o === it || o.small !== it.small || o.y !== it.y && !it.small) continue;
+      if (o === it || o.small !== it.small || (it.small ? Math.abs(o.at[1] - it.at[1]) > 0.1 : o.y !== it.y)) continue;
       const O = extent(o, o.x, o.z, o.deg), [a, b] = O[k], [c, d] = O[1 - k], gap = Math.max(olo, c) - Math.min(ohi, d), from = Math.min(olo, c), to = Math.max(ohi, d);
       if (gap < 0.02) {                          // 並排：邊對邊
         tryIt(b - lo, SNAP.side, 0.2, b, from, to, '貼' + o.name);
@@ -1423,15 +1470,16 @@ new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
       if (map.image && map.image.close) map.image.close();
     }
     const name = o.name.split('__')[0], item = +o.name.split('__')[1] || 0;      // 家具的名稱是「組__編號」
-    let kind = name === 'fsteel' ? 'steel' : /^(bath|bmetal)$/.test(name) ? name : /^(chrome|steel|wire)$/.test(name) ? name : /^(furn[234]?|fin|fdoor)$/.test(name) ? 'gloss' : /^floor[2345]$/.test(name) ? 'floor' : /^k?floor$/.test(name) ? 'floor1' : name === 'door' ? 'satin' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(name) ? (name === 'stair1' ? 'satinBar' : name === 'stair2' ? 'satinStep' : /^win2?$/.test(name) ? 'satinWin' : name === 'kitchen' ? 'satinKit' : 'satin') : '';
+    let kind = name === 'fsteel' ? 'steel' : /^(bath|bmetal)1?$/.test(name) || name === 'bath1b' ? name : name === 'door1' ? 'satin' : /^(chrome|steel|wire)$/.test(name) ? name : /^(furn[234]?|fin|fdoor)$/.test(name) ? 'gloss' : /^floor[2345]$/.test(name) ? 'floor' : /^k?floor$/.test(name) ? 'floor1' : name === 'door' ? 'satin' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(name) ? (name === 'stair1' ? 'satinBar' : name === 'stair2' ? 'satinStep' : /^win2?$/.test(name) ? 'satinWin' : name === 'kitchen' ? 'satinKit' : 'satin') : '';
     if (crashed && refl[kind]) kind = '';          // 保險模式不畫即時反光
     o.material = bakedMaterial(map, kind, name === 'floor2' ? floorNormal : null, !map && kind !== 'wire');
-    if (cubes[kind] && kind !== 'bath') metalMeshes.push(o);      // 拍全景時藏起來的金屬；廁所的牆要拍進去
+    if (cubes[kind] && !kind.startsWith('bath')) metalMeshes.push(o);      // 拍全景時藏起來的金屬；廁所的牆要拍進去
     if (refl[kind]) refl[kind].meshes.push(o);
     if (item) itemMeshes.push([item, name, o]);
-    if (name === 'kitchen') kitMeshes.push({ mat: o.material, o });
+    if (/^(kitchen|bath1b?|bmetal1)$/.test(name)) kitMeshes.push({ mat: o.material, o });
+    if (name === 'door1') door1Mesh = o;
     if (/^(bath|door|bmetal)$/.test(name)) wcMeshes.push({ mat: o.material, room: name, full: map, o });
-    if (/^(wall[12]|hall|cab1|kitchen|room5|bath|floor[2345]?|kfloor)$/.test(name)) roomMeshes.push(o);
+    if (/^(wall[12]|hall|cab1|kitchen|room5|bath|bath1|floor[2345]?|kfloor)$/.test(name)) roomMeshes.push(o);
     const room = o.name.replace('_seam', '');
     if (ROOM_LIGHT.includes(room)) lightSwap.push({ mat: o.material, room, full: map });
     if (/^(terrace|deck|deck_seam)$/.test(o.name)) {
@@ -1446,6 +1494,7 @@ new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
   scene.add(gltf.scene);
   scene.updateMatrixWorld(true);
   wcMeshes.filter(q => q.room === 'door').forEach(q => wcPivot.attach(q.o));
+  if (door1Mesh) wc1Pivot.attach(door1Mesh);
   // 黑冰箱的六片鏡面玻璃（位置照 appliances.py：左右從南到北、上下）
   const mirrorMat = bakedMaterial(null, 'mirror', null, false);
   mirrorMat.color.set(0x8f9392);
@@ -1456,6 +1505,29 @@ new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
   const etched = new THREE.Mesh(new THREE.RingGeometry(0.268, 0.274, 72), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.38 }));
   etched.position.set(0.653, 4.447, 4.2349);
   scene.add(etched);
+  // 一樓廁所：圓角鏡子，後面一圈亮邊
+  const rounded = (w, h, q) => { const c = new THREE.Shape(), x = w / 2, y = h / 2; c.moveTo(-x + q, -y); c.lineTo(x - q, -y); c.quadraticCurveTo(x, -y, x, -y + q); c.lineTo(x, y - q); c.quadraticCurveTo(x, y, x - q, y); c.lineTo(-x + q, y); c.quadraticCurveTo(-x, y, -x, y - q); c.lineTo(-x, -y + q); c.quadraticCurveTo(-x, -y, -x + q, -y); return new THREE.ShapeGeometry(c, 10); };
+  const mirror1Mat = bakedMaterial(null, 'mirror1', null, false);
+  mirror1Mat.color.set(0x5a5e60);
+  mirror1Mat.side = THREE.DoubleSide;
+  const looking1 = new THREE.Mesh(rounded(1.02, 0.75, 0.045), mirror1Mat);
+  looking1.rotation.y = -Math.PI / 2;
+  looking1.position.set(6.8605, 1.545, 10.178);
+  scene.add(looking1);
+  refl.mirror1.meshes.push(looking1);
+  const back1 = new THREE.Mesh(rounded(1.02, 0.75, 0.045), bakedMaterial(null, '', null, false));      // 用這個材質，畫鏡子倒影時才會被剪掉，不然會擋住整面鏡子
+  back1.material.color.set(0x3a3d40);
+  back1.rotation.y = -Math.PI / 2;
+  back1.position.set(6.8655, 1.545, 10.178);
+  const halo = new THREE.Mesh(rounded(0.985, 0.715, 0.03), bakedMaterial(null, '', null, true));
+  halo.rotation.y = -Math.PI / 2;
+  halo.position.set(6.880, 1.545, 10.178);
+  scene.add(back1, halo);
+  // 四顆嵌燈、東牆上緣的燈條
+  for (const [x, z] of [[4.80, 10.05], [6.00, 9.98], [6.05, 11.72], [4.86, 11.35]]) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.046, 36), bakedMaterial(null, '', null, true)); m.rotation.x = Math.PI / 2; m.position.set(x, 2.3570, z); scene.add(m); }
+  const cove = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.006, 1.48), bakedMaterial(null, '', null, true));
+  cove.position.set(6.893, 2.3555, 10.38);
+  scene.add(cove);
   const paneMat = bakedMaterial(null, 'glass', null, false), panes = [];
   paneMat.color.set(0x0b0c0e);
   for (const [a, b, y0, y1] of [[0.040, 0.710, 0.047, 0.313], [0.040, 0.710, 0.337, 0.638], [0.040, 0.28475, 0.662, 0.833], [0.29275, 0.710, 0.662, 0.833], [0.040, 0.28475, 0.857, 1.798], [0.29275, 0.710, 0.857, 1.798]]) {
@@ -1609,6 +1681,7 @@ function groundBelow() {
 }
 function hitsSolid() {
   const p = camera.position;
+  if (!wc1Open && p.y < 3 && p.x > 5.3 && p.x < 6.5 && p.z > 9.24 && p.z < 9.80) return true;      // 一樓廁所門關著
   if (!wcOpen && p.y > 3.2 && p.x > 1.78 && p.x < 2.12 && p.z > 5.2 && p.z < 6.1) return true;      // 二樓廁所門關著
   return inFurniture(p) || solids.some(c => (c.box
     ? p.x > c.box[0] && p.x < c.box[1] && p.z > c.box[2] && p.z < c.box[3]
@@ -1648,6 +1721,7 @@ renderer.setAnimationLoop(now => {
   moveBlind(dt);
   moveIce(dt);
   moveWc(dt);
+  moveWc1(dt);
   controls.update();
   camera.updateMatrixWorld();
   renderReflections();
