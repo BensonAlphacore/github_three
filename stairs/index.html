@@ -596,7 +596,7 @@ function bakedMaterial(map, kind, normalMap, lamp) {
           vec3 R = reflect(-V, n), inv = 1.0 / (R + vec3(1e-5)), P = clamp(vW, vec3(${box[3]}), vec3(${box[4]}));
           vec3 a = (vec3(${box[0]}) - P) * inv, b = (vec3(${box[1]}) - P) * inv, m = max(a, b);
           vec3 L = P + R * min(min(m.x, m.y), m.z) - vec3(${box[2]});
-          float rough = ${kind === 'bath1b' ? '0.55' : one ? '(vW.y < 0.003 || vW.y > 2.355) ? 1.0 : 0.0' : 'vW.y < 3.004 ? 1.0 : 0.0'}, metal = ${kind.startsWith('bmetal') ? '1.0' : '0.0'};
+          float rough = ${kind === 'bath1b' ? '0.55' : kind === 'bath1c' ? '0.10' : one ? '(vW.y < 0.003 || vW.y > 2.355) ? 1.0 : 0.0' : 'vW.y < 3.004 ? 1.0 : 0.0'}, metal = ${kind.startsWith('bmetal') ? '1.0' : '0.0'};
           vec3 e = min(textureLod(uCube, L, mix(mix(1.0, 4.5, rough), 0.8, metal)).rgb, vec3(6.0));
           float F = mix(mix(0.05, 0.02, rough) + mix(0.24, 0.08, rough) * pow(1.0 - max(dot(n, V), 0.0), 5.0), 0.68, metal);
           gl_FragColor.rgb = min(gl_FragColor.rgb * mix(1.0 - F, 0.30, metal) + e * F, vec3(1.0));
@@ -1470,13 +1470,13 @@ new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
       if (map.image && map.image.close) map.image.close();
     }
     const name = o.name.split('__')[0], item = +o.name.split('__')[1] || 0;      // 家具的名稱是「組__編號」
-    let kind = name === 'fsteel' ? 'steel' : /^(bath|bmetal)1?$/.test(name) || name === 'bath1b' ? name : name === 'door1' ? 'satin' : /^(chrome|steel|wire)$/.test(name) ? name : /^(furn[234]?|fin|fdoor)$/.test(name) ? 'gloss' : /^floor[2345]$/.test(name) ? 'floor' : /^k?floor$/.test(name) ? 'floor1' : name === 'door' ? 'satin' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(name) ? (name === 'stair1' ? 'satinBar' : name === 'stair2' ? 'satinStep' : /^win2?$/.test(name) ? 'satinWin' : name === 'kitchen' ? 'satinKit' : 'satin') : '';
+    let kind = name === 'fsteel' ? 'steel' : /^(bath|bmetal)1?$/.test(name) || /^bath1[bc]$/.test(name) ? name : name === 'door1' ? 'satin' : /^(chrome|steel|wire)$/.test(name) ? name : /^(furn[234]?|fin|fdoor)$/.test(name) ? 'gloss' : /^floor[2345]$/.test(name) ? 'floor' : /^k?floor$/.test(name) ? 'floor1' : name === 'door' ? 'satin' : /^(stair[12]|wood|win|win2|kitchen|cab1)$/.test(name) ? (name === 'stair1' ? 'satinBar' : name === 'stair2' ? 'satinStep' : /^win2?$/.test(name) ? 'satinWin' : name === 'kitchen' ? 'satinKit' : 'satin') : '';
     if (crashed && refl[kind]) kind = '';          // 保險模式不畫即時反光
     o.material = bakedMaterial(map, kind, name === 'floor2' ? floorNormal : null, !map && kind !== 'wire');
     if (cubes[kind] && !kind.startsWith('bath')) metalMeshes.push(o);      // 拍全景時藏起來的金屬；廁所的牆要拍進去
     if (refl[kind]) refl[kind].meshes.push(o);
     if (item) itemMeshes.push([item, name, o]);
-    if (/^(kitchen|bath1b?|bmetal1)$/.test(name)) kitMeshes.push({ mat: o.material, o });
+    if (/^(kitchen|bath1[bc]?|bmetal1)$/.test(name)) kitMeshes.push({ mat: o.material, o });
     if (name === 'door1') door1Mesh = o;
     if (/^(bath|door|bmetal)$/.test(name)) wcMeshes.push({ mat: o.material, room: name, full: map, o });
     if (/^(wall[12]|hall|cab1|kitchen|room5|bath|bath1|floor[2345]?|kfloor)$/.test(name)) roomMeshes.push(o);
@@ -1523,6 +1523,26 @@ new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
   halo.rotation.y = -Math.PI / 2;
   halo.position.set(6.880, 1.545, 10.178);
   scene.add(back1, halo);
+  // 洗衣機打開的上蓋：中間是透明深色玻璃（位置、角度照 bath1_items.py 的 WLID）
+  const win1 = new THREE.Shape();
+  for (let q = 0; q < 96; q++) {
+    const a = 2 * Math.PI * (q + 0.5) / 96, c = Math.cos(a), n = Math.sin(a), k = Math.pow(Math.abs(c) ** 11 + Math.abs(n) ** 11, -1 / 11), x = 0.198 * c * k, z = 0.114 * n * k;
+    win1[q ? 'lineTo' : 'moveTo'](x, 0.187 + z + (z > 0 ? 0.010 * (1 - (x / 0.198) ** 2) * Math.min(1, z / 0.1) : 0));
+  }
+  const lidGeo = new THREE.ShapeGeometry(win1), lp = lidGeo.attributes.position, tilt1 = -12 * Math.PI / 180;
+  for (let i = 0; i < lp.count; i++) {
+    const x = lp.getX(i), y0 = -0.002, z0 = lp.getY(i), y = y0 * Math.cos(tilt1) - z0 * Math.sin(tilt1) + 0.236, z = y0 * Math.sin(tilt1) + z0 * Math.cos(tilt1) + 0.966;
+    lp.setXYZ(i, 4.585 - y, z, 9.978 - x);
+  }
+  lidGeo.computeVertexNormals();
+  const lidMat = bakedMaterial(null, 'bath1c', null, false);
+  lidMat.color.set(0x101214);
+  lidMat.transparent = true;
+  lidMat.opacity = 0.5;
+  lidMat.depthWrite = false;
+  const lidPane = new THREE.Mesh(lidGeo, lidMat);
+  scene.add(lidPane);
+  metalMeshes.push(lidPane);                     // 它自己會讀全景，拍全景時先藏起來
   // 四顆嵌燈、東牆上緣的燈條
   for (const [x, z] of [[4.80, 10.05], [6.00, 9.98], [6.05, 11.72], [4.86, 11.35]]) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.046, 36), bakedMaterial(null, '', null, true)); m.rotation.x = Math.PI / 2; m.position.set(x, 2.3570, z); scene.add(m); }
   const cove = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.006, 1.48), bakedMaterial(null, '', null, true));
