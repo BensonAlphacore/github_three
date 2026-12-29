@@ -100,6 +100,9 @@
   .mini button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
   @media (pointer: coarse) { .mover { bottom: calc(166px + env(safe-area-inset-bottom, 0px)); } .mover button { padding: 10px 11px; } }
 
+  /* 控制卡比畫面高的時候，裡面可以捲動 */
+  .panel { max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+
   /* 鍵盤操作說明：開場浮在畫面下方的半透明鍵帽 */
   .keyhint {
     position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 5;
@@ -494,7 +497,7 @@ for (const [k, at] of Object.entries({ chrome: [4.1, 1.2, 8.1], steel: [1.9, 1.1
   cam.position.set(...at);
   cubes[k] = { rt, cam, use: { value: rt.texture } };
 }
-const metalMeshes = [];
+const metalMeshes = [], kitMeshes = [];
 function shootCubes(only) {
   const hide = [...outsideOnly, ...terraceMeshes, ...metalMeshes, sky], was = hide.map(o => o.visible), bg = scene.background;
   hide.forEach(o => { o.visible = false; });
@@ -507,6 +510,12 @@ function shootCubes(only) {
     q.plain.needsUpdate = true;
     q.o.material = q.plain;
   });
+  kitMeshes.forEach(q => {                       // 廚房的牆也會讀全景，一樣先換掉
+    q.plain = q.plain || new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    q.plain.map = q.mat.map;
+    q.plain.needsUpdate = true;
+    q.o.material = q.plain;
+  });
   pass.on.value = 1;                             // 燈照實際亮度算，反射裡才會亮
   pass.axis.value.set(0, 1, 0);
   pass.at.value = -10;
@@ -515,6 +524,7 @@ function shootCubes(only) {
   scene.background = bg;
   hide.forEach((o, i) => { o.visible = was[i]; });
   wcMeshes.forEach(q => { q.o.material = q.mat; });
+  kitMeshes.forEach(q => { q.o.material = q.mat; });
 }
 const wcGain = { value: 1 };                      // 二樓廁所小夜燈的曝光
 const seenOut = { value: 0 };                  // 人在露台上時是 1：窗框從外面看不要那麼白
@@ -616,12 +626,29 @@ function bakedMaterial(map, kind, normalMap, lamp) {
       sh.uniforms.uOut = seenOut;
       head += '\nuniform float uOut;';
     }
+    if (kind === 'satinKit') {                   // 亮面壁磚映出廚房的燈板和櫃子（全景跟銀冰箱共用一張）
+      sh.uniforms.uCube = cubes.steel.use;
+      head += '\nuniform samplerCube uCube;';
+      body = `if (uPass < 0.5 && vW.z > 9.6 && vW.y < 2.369) {
+          float tile = step(min(min(abs(vW.x - 0.245), abs(vW.x - 4.102)), abs(vW.z - 9.635)), 0.0012);
+          if (tile > 0.5) {
+            vec3 V = normalize(cameraPosition - vW), n = normalize(cross(dFdx(vW), dFdy(vW)));
+            if (dot(n, V) < 0.0) n = -n;
+            vec3 R = reflect(-V, n), inv = 1.0 / (R + vec3(1e-5)), P = clamp(vW, vec3(0.25, 0.01, 9.64), vec3(4.09, 2.36, 11.94));
+            vec3 m = max((vec3(0.245, 0.0, 9.635) - P) * inv, (vec3(4.10, 2.37, 11.95) - P) * inv);
+            vec3 L = P + R * min(min(m.x, m.y), m.z) - vec3(1.9, 1.1, 10.3);
+            float F = 0.045 + 0.30 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+            gl_FragColor.rgb = min(gl_FragColor.rgb * (1.0 - F) + min(textureLod(uCube, L, 1.2).rgb, vec3(6.0)) * F, vec3(1.0));
+          }
+        }
+        ` + body;
+    }
     if (kind.startsWith('satin')) {              // 木頭和窗框的緞面光澤：斜看會泛光；平台那支壁燈會在踏板上留一道亮光
       body = `if (uPass < 0.5) {
           vec3 V = normalize(cameraPosition - vW), n = normalize(cross(dFdx(vW), dFdy(vW)));
           if (dot(n, V) < 0.0) n = -n;
           float F = 0.03 + 0.14 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-          ${kind === 'satinKit' ? '// 廚房壁磚的縫只有 2 公釐，烘光貼圖抓不到會變黑，顏色直接給\n          if (abs(vW.x - 0.2454) < 0.0002 || abs(vW.x - 4.1016) < 0.0002 || abs(vW.z - 9.6354) < 0.0002) gl_FragColor.rgb = vec3(0.27, 0.27, 0.265);' : ''}
+          ${kind === 'satinKit' ? '// 廚房壁磚的縫只有 2 公釐，烘光貼圖抓不到會變黑，顏色直接給\nif (abs(vW.x - 0.2454) < 0.0002 || abs(vW.x - 4.1016) < 0.0002 || abs(vW.z - 9.6354) < 0.0002 || (vW.y < 2.19 && (abs(vW.x - 1.0754) < 0.0002 || abs(vW.x - 1.9546) < 0.0002)) || (vW.x < 0.24 && (abs(vW.z - 11.1906) < 0.0002 || abs(vW.z - 10.4484) < 0.0002))) gl_FragColor.rgb = vec3(0.27, 0.27, 0.265);' : ''}
           ${kind === 'satinWin' ? 'gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.78, 0.71), uOut);' : /satin(Bar|Step)/.test(kind) ? 'gl_FragColor.rgb *= 1.3;      // 踏板比照片暗，提亮' : ''}
           vec3 r = reflect(-V, n);
           vec3 env = mix(vec3(0.24, 0.22, 0.20), vec3(0.62, 0.60, 0.57), smoothstep(-0.3, 0.8, r.y));
@@ -709,10 +736,10 @@ const LOOK = `
         return mix(c, far, smoothstep(26.0, 70.0, t));
       }
 `;
-function glassMaterial(frosted, dim) {
+function glassMaterial(frosted, dim, slat) {
   const m = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, depthWrite: frosted,        // 花玻璃擋住後面；透明的不寫深度，陽台才畫得出來
-    uniforms: { ...passUniforms, uMap: { value: outsideTex }, uFrost: { value: frosted ? 1 : 0 }, uDim: dim || { value: 1 }, uSlat: { value: dim ? 1 : 0 } },
+    uniforms: { ...passUniforms, uMap: { value: outsideTex }, uFrost: { value: frosted ? 1 : 0 }, uDim: dim || { value: 1 }, uSlat: { value: slat || (dim ? 1 : 0) } },
     vertexShader: 'varying vec3 vW; varying vec3 vN; void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
     fragmentShader: PASS_HEAD + `varying vec3 vN; uniform sampler2D uMap; uniform float uFrost; uniform float uDim; uniform float uSlat;
 ` + LOOK + `
@@ -735,7 +762,15 @@ function glassMaterial(frosted, dim) {
           col = mix(look(bent, 5.0), look(V, 7.0), 0.35) * 0.9 + 0.08;
           col *= 1.0 + fade * (0.16 - 0.5 * near);
         }
-        if (uSlat > 0.5) {
+        if (uSlat > 1.5) {
+          // 廚房往外面的門：百葉一片 9.5 公分，照片裡是深色葉片、每片之間一條細細的亮邊
+          vec2 g = vec2(vW.z, vW.y) * 120.0;
+          float wob = (noise2(g) - 0.5) * 0.0022 * (1.0 - smoothstep(0.35, 1.3, fwidth(g.y)));
+          float t = fract((vW.y + V.y / max(abs(V.x), 0.25) * 0.05 + wob) / 0.095);
+          float edge = smoothstep(0.0, 0.13, t) * (1.0 - smoothstep(0.15, 0.36, t));
+          col = mix(vec3(0.052, 0.062, 0.060), vec3(0.46, 0.50, 0.45), edge) * (0.92 + 0.16 * noise2(g * 1.7));
+          col = mix(col, vec3(0.42, 0.43, 0.42), 0.04 + 0.55 * pow(1.0 - c, 5.0));
+        } else if (uSlat > 0.5) {
           // 二樓廁所是兩層窗，外面那層是百葉窗（使用者 12-29）：葉片在玻璃外 9 公分、一片 12.5 公分，隔著花玻璃是一條一條糊的橫紋
           vec2 g = vec2(vW.z, vW.y) * 95.0;
           float wob = (noise2(g) - 0.5) * 0.009 * (1.0 - smoothstep(0.35, 1.3, fwidth(g.y)));
@@ -756,7 +791,7 @@ function glassMaterial(frosted, dim) {
   return m;
 }
 const wcDim = { value: 1 };                      // 二樓廁所的窗：開小夜燈時當作晚上，外面是暗的
-const clearGlass = glassMaterial(false), frostGlass = glassMaterial(true), wcGlass = glassMaterial(true, wcDim);
+const clearGlass = glassMaterial(false), frostGlass = glassMaterial(true), wcGlass = glassMaterial(true, wcDim), doorGlass = glassMaterial(true, null, 2);
 const clearPanes = [];
 // 軸向（x＝面朝南北、y＝面朝東西）、位置、左右、上下、玻璃往外偏的方向、是不是花玻璃。座標照模型
 // 🛑 只有大房間大窗、一樓大門右手邊大窗是透明玻璃，其他全部是花玻璃（使用者 12-28）
@@ -773,9 +808,11 @@ const F2 = 2.957;
   ['x', -12.140, 4.733, 6.233, F2 + 0.95, F2 + 2.30, 0, true],           // 東後房
   ['y', 0.100, -5.65, -4.67, 0.95, 2.30, 0, true],                       // 一樓
   ['x', -1.940, 4.70, 6.68, 0.95, 2.30, 0, false],                       // 一樓大門右手邊大窗
-  ['x', -12.105, 1.64, 2.44, 0.915, 1.60, 0, true]                       // 一樓廚房
+  ['x', -12.105, 1.64, 2.44, 0.915, 1.60, 0, true],                      // 一樓廚房
+  ['y', 0.113, -11.036, -10.601, 0.162, 1.089, 0, true, 'louver'],       // 廚房往外面的門：上下兩片花玻璃，外面是百葉
+  ['y', 0.113, -11.036, -10.601, 1.121, 1.994, 0, true, 'louver']
 ].forEach(([ax, c, a, b, z0, z1, out, frost, own]) => {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a - 0.001, z1 - z0 - 0.01), own ? wcGlass : frost ? frostGlass : clearGlass);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a - 0.001, z1 - z0 - 0.01), own === 'wc' ? wcGlass : own ? doorGlass : frost ? frostGlass : clearGlass);
   const p = c + out * 0.028;
   if (ax === 'x') m.position.set((a + b) / 2, (z0 + z1) / 2, -p);
   else { m.position.set(p, (z0 + z1) / 2, -(a + b) / 2); m.rotation.y = Math.PI / 2; }
@@ -1392,6 +1429,7 @@ new GLTFLoader().load(lite ? 'stairs_m.glb' : 'stairs.glb', gltf => {
     if (cubes[kind] && kind !== 'bath') metalMeshes.push(o);      // 拍全景時藏起來的金屬；廁所的牆要拍進去
     if (refl[kind]) refl[kind].meshes.push(o);
     if (item) itemMeshes.push([item, name, o]);
+    if (name === 'kitchen') kitMeshes.push({ mat: o.material, o });
     if (/^(bath|door|bmetal)$/.test(name)) wcMeshes.push({ mat: o.material, room: name, full: map, o });
     if (/^(wall[12]|hall|cab1|kitchen|room5|bath|floor[2345]?|kfloor)$/.test(name)) roomMeshes.push(o);
     const room = o.name.replace('_seam', '');
