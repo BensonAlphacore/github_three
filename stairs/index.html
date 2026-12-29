@@ -359,7 +359,7 @@ renderer.toneMapping = THREE.NoToneMapping;   // 光和曝光都已經烤進貼�
 stage.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xd9d9d6);
-const camera = new THREE.PerspectiveCamera(65, 1, 0.04, 40);
+const camera = new THREE.PerspectiveCamera(65, 1, 0.04, 100);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.12;
@@ -722,11 +722,11 @@ function renderReflections() {
 }
 
 // ---------- 窗外：玻璃位置放一片「看出去」的面，依視線方向取戶外全景；同時在模板緩衝記號，陽台欄杆只畫在玻璃範圍裡 ----------
-// 對面那排房子是使用者自己拍的照片（使用者 12-28 同意放上公開頁），由 tools/street.py 攤平；欄杆後面的鐵皮屋頂是重畫的
-const outsideTex = new THREE.TextureLoader().load('street.jpg');
+// 對面整條街是使用者自己拍的照片（12-28 白天一張、12-29 傍晚五張），由 tools/street2.py 攤平、校成白天再接起來；透明的地方是天空，欄杆後面的採光罩是重畫的
+const outsideTex = new THREE.TextureLoader().load(lite ? 'street_m.webp' : 'street.webp');
 outsideTex.flipY = false;
 outsideTex.colorSpace = THREE.SRGBColorSpace;
-outsideTex.wrapS = THREE.MirroredRepeatWrapping;
+outsideTex.anisotropy = 4;
 const passUniforms = { uPass: pass.on, uAxis: pass.axis, uAt: pass.at };
 const PASS_HEAD = 'varying vec3 vW; uniform float uPass; uniform vec3 uAxis; uniform float uAt;';
 const PASS_TAIL = 'if (uPass > 0.5) { float d = dot(vW, uAxis) - uAt; if (d < 0.0005) discard; gl_FragColor.a = d; } else gl_FragColor.a = 1.0;\n#include <colorspace_fragment>';
@@ -734,7 +734,7 @@ const LOOK = `
       float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y); }
-      // 看出去的顏色：對面那排房子是一面 12 公尺外的直立照片（左右鏡射接長），上面是陰天，下面是路面
+      // 看出去的顏色：對面整條街是一面 12 公尺外的直立照片（x −33～27、高 12.2），上面是陰天，下面是路面；左右兩側是隔壁的浪板屋頂
       vec3 look(vec3 d, float lod) {
         d = normalize(d);
         vec2 q = d.xz / (abs(d.y) + 0.12) * 1.3;
@@ -742,14 +742,24 @@ const LOOK = `
         vec3 airy = mix(vec3(0.50, 0.56, 0.63), vec3(0.80, 0.82, 0.84), smoothstep(0.25, 0.75, cl));
         vec3 far = mix(vec3(0.62, 0.63, 0.62), airy, smoothstep(0.0, 0.22, d.y));
         far = mix(vec3(0.17, 0.168, 0.16), far, smoothstep(-0.10, 0.0, d.y));
-        // 北面 12 公尺外一面，東、西各再立一面同樣的房子，站在露台上左右看才不會空空的
-        float tN = d.z < -0.001 ? (-12.000 - cameraPosition.z) / d.z : 1e5, tS = d.x > 0.001 ? (19.0 - cameraPosition.x) / d.x : d.x < -0.001 ? (-12.0 - cameraPosition.x) / d.x : 1e5;
+        if (d.y < -0.001 && cameraPosition.y > 2.9) {
+          vec3 Q = cameraPosition + d * (2.45 - cameraPosition.y) / d.y;
+          if ((Q.x < -0.86 || Q.x > 7.19) && abs(Q.x + 3.0) < 40.0 && Q.z > -3.5 && Q.z < 1.5) {
+            float px = fwidth(Q.x) * 7.0, wv = 0.5 + 0.5 * cos(Q.x * 41.9), k = 1.0 - smoothstep(0.3, 1.0, px);
+            return mix(vec3(0.075, 0.078, 0.082) * (0.7 + 0.6 * mix(0.5, wv, k)) * (0.85 + 0.3 * noise2(Q.xz * vec2(3.0, 0.7))), airy, 0.05 + 0.45 * pow(1.0 + d.y, 6.0));
+          }
+        }
+        // 街往兩頭一直過去：照片以外的部分鏡射接長，越遠越淡
+        float tN = d.z < -0.001 ? (-12.0 - cameraPosition.z) / d.z : 1e5, tS = d.x > 0.001 ? (52.0 - cameraPosition.x) / d.x : d.x < -0.001 ? (-58.0 - cameraPosition.x) / d.x : 1e5;
         float t = min(tN, tS);
         if (t > 200.0) return far;
         vec3 P = cameraPosition + d * t;
-        if (tS < tN) P.x = P.z * sign(d.x) + 9.0;
-        if (P.y > 7.139) return far;
-        vec3 c = textureLod(uMap, vec2((P.x - (-8.073)) / 19.390, clamp((7.139 - P.y) / 7.139, 0.002, 0.998)), lod).rgb;
+        if (tS < tN) P.x = d.x > 0.0 ? 4.0 - P.z : P.z - 8.0;
+        else P.x = P.x > 27.0 ? 54.0 - P.x : P.x < -33.0 ? -66.0 - P.x : P.x;
+        if (P.y > 12.15) return far;
+        if (lod < 0.5) lod = clamp(log2(length(fwidth(d)) * t * float(textureSize(uMap, 0).x) / 60.0), 0.0, 5.0);
+        vec4 s4 = textureLod(uMap, vec2(clamp((P.x + 33.0) / 60.0, 0.001, 0.999), clamp((12.2 - P.y) / 12.2, 0.002, 0.998)), lod);
+        vec3 c = mix(far, s4.rgb, s4.a);
         if (P.y < 0.0) c = mix(c, vec3(0.17, 0.168, 0.16), min(-P.y * 3.0, 1.0));
         return mix(c, far, smoothstep(26.0, 70.0, t));
       }
@@ -875,7 +885,8 @@ fetch('terrace.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(v, 3));
     g.computeVertexNormals();
-    if (box) g.copy(new THREE.BufferGeometry().copy(new THREE.BoxGeometry(...box.size)).translate(...box.at));
+    if (box && box.geo) g.copy(box.geo);
+    else if (box) g.copy(new THREE.BufferGeometry().copy(new THREE.BoxGeometry(...box.size)).translate(...box.at));
     const m = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(color) }, uT: { value: tile ? 1 : 0 } },
       vertexShader: 'varying vec3 vN; varying vec3 vP; void main() { vN = normal; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -891,6 +902,27 @@ fetch('terrace.bin').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b
     return o;
   };
   outsideRail = part(0, nRail, 0x3d4043, false);
+  // 電線桿、電線：位置從使用者 12-29 的五張照片反算（街中間兩條粗的，自家這側兩支電線桿、桿頂三條）
+  const bits = [], stick = (a, b, r0, r1 = r0, n = 6) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), q = new THREE.CylinderGeometry(r1, r0, d.length(), n, 1);
+    q.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(...A.add(B).multiplyScalar(0.5).toArray());
+    bits.push(q.toNonIndexed());
+  };
+  const wire = (x0, x1, y, z, r, sag) => { for (let i = 0; i < 16; i++) { const p = u => [x0 + (x1 - x0) * u, y - sag * 4 * u * (1 - u), z]; stick(p(i / 16), p((i + 1) / 16), r, r, 5); } };
+  for (const x of [-13.5, 15.6]) {
+    stick([x, 0, -4.3], [x, 10.9, -4.3], 0.16, 0.10, 12);
+    stick([x, 10.25, -3.45], [x, 10.25, -5.15], 0.045);
+    stick([x + 0.05, 9.6, -4.3], [x + 0.05, 10.22, -4.95], 0.025);
+    for (const z of [-3.55, -4.3, -5.05]) stick([x, z === -4.3 ? 10.9 : 10.28, z], [x, z === -4.3 ? 11.08 : 10.46, z], 0.045, 0.03, 8);
+  }
+  for (const [a, b] of [[-71, -42], [-42, -13.5], [-13.5, 15.6], [15.6, 44], [44, 73]]) { wire(a, b, 10.46, -3.55, 0.008, 0.45); wire(a, b, 11.08, -4.3, 0.008, 0.45); wire(a, b, 10.46, -5.05, 0.008, 0.45); }
+  for (const [a, b] of [[-90, -30], [-30, 32], [32, 92]]) { wire(a, b, 7.35, -6.8, 0.016, 0.28); wire(a, b, 7.18, -6.8, 0.016, 0.26); }
+  const total = bits.reduce((n, q) => n + q.attributes.position.count, 0), all = new Float32Array(total * 3), poles = new THREE.BufferGeometry();
+  let at = 0;
+  bits.forEach(q => { all.set(q.attributes.position.array, at); at += q.attributes.position.array.length; });
+  poles.setAttribute('position', new THREE.BufferAttribute(all, 3));
+  poles.computeVertexNormals();
+  part(0, 3, 0x2c2a28, false, { geo: poles });
   underDeck.push(part(nRail, q.length / 3, 0xa9a8a4, true), part(0, 3, 0xa9a8a4, true, { size: [2.9, 0.115, 1.85], at: [5.72, 2.8995, 0.945] }));
   wasOut = null;     // 凹室外面那段陽台底板
 }).catch(() => { /* 沒有欄杆也不影響 */ });
