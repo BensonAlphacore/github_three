@@ -101,7 +101,7 @@
   @media (pointer: coarse) { .mover { bottom: calc(166px + env(safe-area-inset-bottom, 0px)); } .mover button { padding: 10px 11px; } }
 
   /* 控制卡比畫面高的時候，裡面可以捲動 */
-  .panel { max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .panel { box-sizing: border-box; max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
   /* 鍵盤操作說明：開場浮在畫面下方的半透明鍵帽 */
   .keyhint {
